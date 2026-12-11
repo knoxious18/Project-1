@@ -24,7 +24,8 @@ from PySide6.QtWidgets import (
 
 from src.core import AppSettings, BoardManager, load_settings, save_settings
 from src.engine import DEFAULT_DIFFICULTY_LEVEL, DIFFICULTY_PRESETS, EngineManager, EngineService
-from src.engine.lines import format_played, position_is_analyzable
+from src.engine.analysis_game import AnalysisGame
+from src.engine.lines import position_is_analyzable
 from src.ui.ai_setup_dialog import AiSetupDialog
 from src.ui.analysis_panel import AnalysisPanel
 from src.ui.board_widget import BoardWidget
@@ -80,9 +81,7 @@ class MainWindow(QMainWindow):
         self._ai_difficulty: int = DEFAULT_DIFFICULTY_LEVEL
         self._ai_request_id: int = 0
         self._analysis_request: int = 0
-        self._analysis_root: str = chess.STARTING_FEN
-        self._analysis_path: list[str] = []
-        self._analysis_future: list[str] = []
+        self._analysis = AnalysisGame(chess.STARTING_FEN)
 
         engine_mgr = EngineManager(
             engine_path=self._settings.engine_path,
@@ -192,6 +191,7 @@ class MainWindow(QMainWindow):
         self._analysis_panel.home_requested.connect(self._on_back_to_intro)
         self._analysis_panel.setup_requested.connect(self._on_analysis_setup)
         self._analysis_panel.load_requested.connect(self._on_analysis_load)
+        self._analysis_panel.fen_edited.connect(self._on_analysis_fen_edited)
         self._analysis_panel.flip_requested.connect(self._on_flip)
         self._analysis_panel.reset_requested.connect(self._on_analysis_reset)
         self._analysis_panel.clear_requested.connect(self._on_analysis_clear)
@@ -200,6 +200,14 @@ class MainWindow(QMainWindow):
         self._analysis_panel.piece_selected.connect(self._on_analysis_piece)
         self._analysis_panel.review_requested.connect(self._start_analysis)
         self._analysis_panel.line_jump.connect(self._on_analysis_jump)
+        self._analysis_panel.move_goto.connect(self._on_analysis_goto)
+        self._analysis_panel.move_command.connect(self._on_analysis_command)
+        self._analysis_panel.set_engine_options(
+            self._settings.analysis_time_s,
+            self._settings.analysis_lines,
+            self._settings.analysis_threads,
+        )
+        self._analysis_panel.settings_changed.connect(self._on_analysis_options)
         self._side_stack.addWidget(self._analysis_panel)
 
         self._apply_ui_mode(self._settings.ui_mode)
@@ -359,19 +367,32 @@ class MainWindow(QMainWindow):
         self._analysis_request += 1
         self._game_mode = "analysis"
         self._manager.reset()
-        self._analysis_root = self._manager.get_fen()
-        self._analysis_path.clear()
-        self._analysis_future.clear()
+        self._analysis.reset(self._manager.get_fen())
         self._board_widget.clear_annotations()
         self._side_stack.setCurrentWidget(self._analysis_panel)
         self._analysis_panel.show_setup()
-        self._board_widget.set_editor(True, self._analysis_panel.selected_piece())
+        self._apply_analysis_editor()
         self._stack.setCurrentIndex(1)
         self._refresh_ui()
 
-    def _on_analysis_piece(self, piece: object) -> None:
-        if self._game_mode == "analysis" and self._analysis_panel.is_setup():
-            self._board_widget.set_editor(True, piece if isinstance(piece, chess.Piece) else None)
+    def _on_analysis_piece(self, _piece: object = None) -> None:
+        self._apply_analysis_editor()
+
+    def _apply_analysis_editor(self) -> None:
+        if self._game_mode != "analysis" or not self._analysis_panel.is_setup():
+            return
+        mode = self._analysis_panel.editor_mode()
+        self._board_widget.set_editor(
+            True,
+            self._analysis_panel.selected_piece(),
+            erase=mode == "erase",
+        )
+
+    def _on_analysis_fen_edited(self) -> None:
+        if self._game_mode != "analysis" or not self._analysis_panel.is_setup():
+            return
+        self._board_widget.update()
+        self._refresh_ui()
 
     def _on_analysis_load(self, fen: str) -> None:
         reason = position_is_analyzable(fen)
@@ -381,25 +402,21 @@ class MainWindow(QMainWindow):
         if not self._ensure_engine_available():
             return
         self._manager.load_fen(fen)
-        self._analysis_root = self._manager.get_fen()
-        self._analysis_path.clear()
-        self._analysis_future.clear()
+        self._analysis.reset(self._manager.get_fen())
         self._board_widget.set_editor(False)
         self._board_widget.set_allowed_colors(None)
         self._board_widget.clear_selection()
         self._analysis_panel.show_lines()
-        self._analysis_panel.set_played("")
-        self._refresh_ui()
+        self._sync_analysis_position()
         self._start_analysis()
 
     def _on_analysis_setup(self) -> None:
         self._cancel_ai_search()
         self._analysis_request += 1
-        self._manager.load_fen(self._analysis_root)
-        self._analysis_path.clear()
-        self._analysis_future.clear()
+        self._manager.load_fen(self._analysis.root_fen())
+        self._analysis.clear_moves()
         self._analysis_panel.show_setup()
-        self._board_widget.set_editor(True, self._analysis_panel.selected_piece())
+        self._apply_analysis_editor()
         self._board_widget.set_allowed_colors(None)
         self._refresh_ui()
 
@@ -408,12 +425,10 @@ class MainWindow(QMainWindow):
         self._analysis_request += 1
         self._game_mode = "analysis"
         self._manager.reset()
-        self._analysis_root = self._manager.get_fen()
-        self._analysis_path.clear()
-        self._analysis_future.clear()
+        self._analysis.reset(self._manager.get_fen())
         self._board_widget.clear_annotations()
         self._analysis_panel.show_setup()
-        self._board_widget.set_editor(True, self._analysis_panel.selected_piece())
+        self._apply_analysis_editor()
         self._refresh_ui()
 
     def _on_analysis_clear(self) -> None:
@@ -431,7 +446,13 @@ class MainWindow(QMainWindow):
         request_id = self._analysis_request
         self._analysis_panel.clear_lines()
         self._engine_service.cancel_search()
-        self._engine_service.request_analysis(self._manager.get_fen(), request_id)
+        self._engine_service.request_analysis(
+            self._manager.get_fen(),
+            request_id,
+            time_ms=self._analysis_panel.time_seconds() * 1000,
+            multipv=self._analysis_panel.line_count(),
+            threads=self._analysis_panel.thread_count(),
+        )
 
     def _on_analysis_lines(self, lines: object, request_id: int) -> None:
         if request_id != self._analysis_request or self._game_mode != "analysis":
@@ -440,73 +461,80 @@ class MainWindow(QMainWindow):
             return
         self._analysis_panel.set_lines(lines)
 
-    def _replay_analysis_path(self) -> None:
-        board = chess.Board(self._analysis_root)
-        for uci in self._analysis_path:
-            board.push_uci(uci)
-        self._manager.load_fen(board.fen())
+    def _sync_analysis_position(self) -> None:
+        self._manager.load_fen(self._analysis.fen())
         self._board_widget.clear_selection()
         self._board_widget.set_allowed_colors(None)
         self._board_widget.update()
         self._refresh_ui()
-        self._analysis_panel.set_played(format_played(self._analysis_root, self._analysis_path))
+        self._sync_analysis_moves()
+
+    def _sync_analysis_moves(self) -> None:
+        self._analysis_panel.show_moves(self._analysis.rows(True))
 
     def _on_analysis_nav(self, action: str) -> None:
         if self._game_mode != "analysis" or self._analysis_panel.is_setup():
             return
-        if action == "start":
-            walked = self._analysis_path + list(reversed(self._analysis_future))
-            self._analysis_path = []
-            self._analysis_future = list(reversed(walked))
-        elif action == "back":
-            if not self._analysis_path:
-                return
-            self._analysis_future.append(self._analysis_path.pop())
-        elif action == "forward":
-            if self._analysis_future:
-                self._analysis_path.append(self._analysis_future.pop())
-            else:
-                line = self._analysis_panel.selected_line()
-                pv = list((line or {}).get("pv") or [])
-                if not pv:
-                    return
-                self._analysis_path.append(str(pv[0]))
-        elif action == "end":
-            if self._analysis_future:
-                while self._analysis_future:
-                    self._analysis_path.append(self._analysis_future.pop())
-            else:
-                line = self._analysis_panel.selected_line()
-                pv = list((line or {}).get("pv") or [])
-                self._analysis_path.extend(str(move) for move in pv)
-        else:
+        if not self._analysis.navigate(action):
             return
-        self._replay_analysis_path()
-        self._analysis_panel.show_lines()
+        self._sync_analysis_position()
         self._start_analysis()
 
     def _capture_analysis_move(self) -> None:
         history = self._manager.get_move_history()
         if not history:
             return
-        uci = history[-1].uci
-        if self._analysis_path and self._analysis_path[-1] == uci:
+        if not self._analysis.play_uci(history[-1].uci):
             return
-        self._analysis_path.append(uci)
-        self._analysis_future.clear()
-        self._analysis_panel.set_played(format_played(self._analysis_root, self._analysis_path))
+        self._sync_analysis_position()
         self._start_analysis()
 
-    def _on_analysis_jump(self, ucis: object) -> None:
+    def _on_analysis_jump(self, payload: object) -> None:
         if self._game_mode != "analysis" or self._analysis_panel.is_setup():
             return
+        if not isinstance(payload, dict):
+            return
+        ucis = payload.get("pv")
         if not isinstance(ucis, list) or not ucis:
             return
-        self._analysis_path.extend(str(move) for move in ucis)
-        self._analysis_future.clear()
-        self._replay_analysis_path()
-        self._analysis_panel.show_lines()
+        self._analysis.play_ucis([str(move) for move in ucis])
+        self._sync_analysis_position()
         self._start_analysis()
+
+    def _on_analysis_goto(self, key: object) -> None:
+        if self._game_mode != "analysis" or self._analysis_panel.is_setup():
+            return
+        if not isinstance(key, int) or not self._analysis.goto(key):
+            return
+        self._sync_analysis_position()
+        self._start_analysis()
+
+    def _on_analysis_command(self, key: object, command: str, extra: str) -> None:
+        if self._game_mode != "analysis" or self._analysis_panel.is_setup():
+            return
+        before = self._analysis.fen()
+        move_key = key if isinstance(key, int) else -1
+        if command == "delete":
+            self._analysis.delete(move_key)
+        elif command == "promote":
+            self._analysis.promote(move_key)
+        elif command == "comment":
+            self._analysis.set_comment(move_key, extra)
+        elif command == "refresh-notes":
+            pass
+        else:
+            return
+        self._sync_analysis_position()
+        if self._analysis.fen() != before:
+            self._start_analysis()
+
+    def _on_analysis_options(self, time_s: int, lines: int, threads: int) -> None:
+        self._settings.analysis_time_s = time_s
+        self._settings.analysis_lines = lines
+        self._settings.analysis_threads = threads
+        save_settings(self._settings)
+        if self._game_mode == "analysis" and not self._analysis_panel.is_setup():
+            self._start_analysis()
 
     def _on_analysis_save(self) -> None:
         picked, _ = QFileDialog.getSaveFileName(
@@ -518,15 +546,10 @@ class MainWindow(QMainWindow):
         if not picked:
             return
         event, site, date = self._analysis_panel.headers()
-        game = chess.pgn.Game()
+        game = self._analysis.game
         game.headers["Event"] = event
         game.headers["Site"] = site
         game.headers["Date"] = date
-        root = chess.Board(self._analysis_root)
-        game.setup(root)
-        node = game
-        for uci in self._analysis_path:
-            node = node.add_variation(chess.Move.from_uci(uci))
         with open(picked, "w", encoding="utf-8") as handle:
             handle.write(str(game))
 
@@ -562,7 +585,15 @@ class MainWindow(QMainWindow):
         dialog = SettingsDialog(self._settings, parent=self)
         dialog.settings_applied.connect(self._apply_all_settings)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self._settings = dialog.current_settings()
+            chosen = dialog.current_settings()
+            chosen.engine_path = self._settings.engine_path
+            chosen.engine_threads = self._settings.engine_threads
+            chosen.engine_hash_mb = self._settings.engine_hash_mb
+            chosen.ai_move_diversity = self._settings.ai_move_diversity
+            chosen.analysis_time_s = self._settings.analysis_time_s
+            chosen.analysis_lines = self._settings.analysis_lines
+            chosen.analysis_threads = self._settings.analysis_threads
+            self._settings = chosen
             self._apply_all_settings(self._settings)
             save_settings(self._settings)
 
@@ -579,7 +610,7 @@ class MainWindow(QMainWindow):
                 "QPushButton { background-color: #1E2329; color: #F3F4F6; "
                 "border: 1px solid #2D333B; border-radius: 6px; padding: 4px 10px; }"
                 "QPushButton:hover { border-color: #5B8C3A; }"
-                "QPlainTextEdit, QLineEdit, QComboBox, QTextEdit { background-color: #1E2329; color: #F3F4F6; "
+                "QPlainTextEdit, QLineEdit, QComboBox, QSpinBox, QTextEdit { background-color: #1E2329; color: #F3F4F6; "
                 "border: 1px solid #2D333B; border-radius: 6px; padding: 4px; }"
                 "QCheckBox { color: #F3F4F6; }"
             )
@@ -590,7 +621,7 @@ class MainWindow(QMainWindow):
                 "QPushButton { background-color: #FFFFFF; color: #111827; "
                 "border: 1px solid #E5E7EB; border-radius: 6px; padding: 4px 10px; }"
                 "QPushButton:hover { border-color: #5B8C3A; }"
-                "QPlainTextEdit, QLineEdit, QComboBox { background-color: #FFFFFF; color: #111827; "
+                "QPlainTextEdit, QLineEdit, QComboBox, QSpinBox { background-color: #FFFFFF; color: #111827; "
                 "border: 1px solid #E5E7EB; border-radius: 6px; padding: 4px; }"
                 "QCheckBox { color: #111827; }"
             )

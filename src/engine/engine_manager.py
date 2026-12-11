@@ -268,8 +268,9 @@ class EngineManager:
     def analyze_lines(
         self,
         board: chess.Board,
-        depth: int = 18,
+        time_ms: int = 5000,
         multipv: int = 3,
+        threads: int = 0,
         on_update: Optional[Callable[[list[dict[str, Any]]], None]] = None,
     ) -> Optional[list[dict[str, Any]]]:
         if self._engine is None:
@@ -281,31 +282,34 @@ class EngineManager:
             full_strength["UCI_LimitStrength"] = False
         if "Skill Level" in self._engine.options:
             full_strength["Skill Level"] = 20
+        if threads > 0 and "Threads" in self._engine.options:
+            opt = self._engine.options["Threads"]
+            min_t = opt.min if opt.min is not None else 1
+            max_t = opt.max if opt.max is not None else 64
+            full_strength["Threads"] = max(min_t, min(max_t, threads))
         if full_strength:
             self._engine.configure(full_strength)
 
-        analysis = self._engine.analysis(board, chess.engine.Limit(depth=depth), multipv=multipv)
+        seconds = max(0.1, time_ms / 1000)
+        analysis = self._engine.analysis(board, chess.engine.Limit(time=seconds), multipv=multipv)
         with self._lock:
             self._active_analysis = analysis
 
         latest: list[dict[str, Any]] = []
         expected = min(multipv, sum(1 for _ in board.legal_moves))
-        deadline = time.monotonic() + 20.0
+        deadline = time.monotonic() + seconds
         try:
             while time.monotonic() < deadline:
                 if self._cancelled:
                     analysis.stop()
                     return None
+                if expected == 0:
+                    break
                 infos = [info for info in analysis.multipv if info.get("pv")]
                 latest = lines_from_infos(board, infos)
                 if on_update is not None and latest:
                     on_update(latest)
-                deep_enough = expected > 0 and len(latest) >= expected and all(
-                    line["depth"] >= depth for line in latest[:expected]
-                )
-                if deep_enough or expected == 0:
-                    break
-                time.sleep(0.3)
+                time.sleep(0.25)
         finally:
             with self._lock:
                 self._active_analysis = None

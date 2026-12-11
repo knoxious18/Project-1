@@ -21,6 +21,9 @@ class AppSettings:
     engine_threads: int = 0
     engine_hash_mb: int = 64
     ai_move_diversity: bool = True
+    analysis_time_s: int = 5
+    analysis_lines: int = 3
+    analysis_threads: int = 2
 
 
 def load_settings(path: Path = DEFAULT_SETTINGS_PATH) -> AppSettings:
@@ -39,6 +42,9 @@ def load_settings(path: Path = DEFAULT_SETTINGS_PATH) -> AppSettings:
             engine_threads=int(data.get("engine_threads", defaults.engine_threads)),
             engine_hash_mb=int(data.get("engine_hash_mb", defaults.engine_hash_mb)),
             ai_move_diversity=bool(data.get("ai_move_diversity", defaults.ai_move_diversity)),
+            analysis_time_s=int(data.get("analysis_time_s", defaults.analysis_time_s)),
+            analysis_lines=int(data.get("analysis_lines", defaults.analysis_lines)),
+            analysis_threads=int(data.get("analysis_threads", defaults.analysis_threads)),
         )
     except (OSError, ValueError, TypeError):
         return AppSettings()

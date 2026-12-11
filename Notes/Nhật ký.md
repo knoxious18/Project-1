@@ -23,3 +23,10 @@ Chỉ thêm mục mới ở cuối file. Cách viết nằm ở [[Cách ghi]]. T
 
 ## 12/12/2026
 - Tính năng / phan-tich: khay quân hiện quân đang chọn và kéo được xuống bàn; lúc phân tích đi được quân, bấm một nước trong line thì bàn nhảy tới thế đó và ghi lại nước đã đi
+- Tính năng / phan-tich: dựng thế cờ mặc định là bàn tay; mũi tên chỉ đi trong ván đã lưu; bỏ tab Ván đấu và Khai cuộc
+- Tính năng / phan-tich: cài thời gian, số line, số luồng; hướng đi gọn một dòng; bảng nước giữ nhánh và menu chuột phải
+- Tính năng / phan-tich: bấm nước trong bảng thì về đúng thế đó; điểm chỉ hiện khi bấm một hướng đi
+- Tính năng / phan-tich: giãn cột nước đi, bỏ ký hiệu trên menu chuột phải, mũi tên điều hướng vẽ bằng icon
+- Tính năng / phan-tich: đủ các hướng đi không cuộn; điểm âm tô ô đen; bỏ mục xóa đánh giá
+- Tính năng / phan-tich: FEN hợp lệ cập nhật bàn ngay; bỏ điểm ghi từ hướng đi
+- Quyết định: [[phan-tich-thao-tac]] — bàn tay, cây nước, và các lỗi giao diện khi làm phân tích
