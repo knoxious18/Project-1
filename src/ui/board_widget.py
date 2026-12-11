@@ -37,6 +37,8 @@ class BoardWidget(QWidget):
         self._selected_square: Optional[int] = None
         self._legal_targets: set[int] = set()
         self._dragging_square: Optional[int] = None
+        self._editor_erase = False
+        self._hand_drag = False
         self._drag_pos: Optional[QPointF] = None
         self._highlighted_squares: set[int] = set()
         self._arrows: list[tuple[int, int]] = []
@@ -113,9 +115,11 @@ class BoardWidget(QWidget):
     def is_flipped(self) -> bool:
         return self._flipped
 
-    def set_editor(self, enabled: bool, piece: Optional[chess.Piece] = None) -> None:
+    def set_editor(self, enabled: bool, piece: Optional[chess.Piece] = None, erase: bool = False) -> None:
         self._editor = enabled
         self._editor_piece = piece
+        self._editor_erase = erase
+        self._hand_drag = False
         if enabled:
             self.clear_selection()
         self.update()
@@ -142,6 +146,7 @@ class BoardWidget(QWidget):
         self._legal_targets.clear()
         self._dragging_square = None
         self._drag_pos = None
+        self._hand_drag = False
         self.update()
 
     def clear_annotations(self) -> None:
@@ -418,7 +423,6 @@ class BoardWidget(QWidget):
             event.ignore()
             return
         piece = chess.Piece.from_symbol(symbol)
-        self._editor_piece = piece
         self._manager.place_piece(square, piece)
         self.board_changed.emit()
         event.acceptProposedAction()
@@ -437,10 +441,22 @@ class BoardWidget(QWidget):
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if self._editor:
-            if event.button() == Qt.MouseButton.LeftButton:
-                self._editor_click(event.position(), erase=False)
-            elif event.button() == Qt.MouseButton.RightButton:
+            if event.button() == Qt.MouseButton.RightButton:
                 self._editor_click(event.position(), erase=True)
+                return
+            if event.button() != Qt.MouseButton.LeftButton:
+                return
+            if self._editor_erase or self._editor_piece is not None:
+                self._editor_click(event.position(), erase=self._editor_erase)
+                return
+            square = self._pos_to_square(event.position())
+            piece = self._manager.get_piece_at(square) if square is not None else None
+            if square is None or piece is None:
+                return
+            self._dragging_square = square
+            self._drag_pos = event.position()
+            self._hand_drag = True
+            self.update()
             return
 
         if event.button() == Qt.MouseButton.RightButton:
@@ -494,6 +510,9 @@ class BoardWidget(QWidget):
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self._editor:
+            if self._hand_drag and self._dragging_square is not None:
+                self._drag_pos = event.position()
+                self.update()
             return
         if self._right_drag_start is not None:
             self._right_drag_current = self._pos_to_square(event.position())
@@ -504,6 +523,20 @@ class BoardWidget(QWidget):
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if self._editor:
+            if not self._hand_drag or event.button() != Qt.MouseButton.LeftButton:
+                return
+            from_sq = self._dragging_square
+            to_sq = self._pos_to_square(event.position())
+            piece = self._manager.get_piece_at(from_sq) if from_sq is not None else None
+            self._hand_drag = False
+            self._dragging_square = None
+            self._drag_pos = None
+            if piece is not None and to_sq is not None and to_sq != from_sq:
+                self._manager.clear_square(from_sq)
+                self._manager.place_piece(to_sq, piece)
+                self.board_changed.emit()
+            else:
+                self.update()
             return
         if event.button() == Qt.MouseButton.RightButton and self._right_drag_start is not None:
             start_sq = self._right_drag_start

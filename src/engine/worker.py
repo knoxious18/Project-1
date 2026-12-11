@@ -93,8 +93,8 @@ class _EngineWorker(QObject):
                 multipv=multipv,
             )
 
-    @Slot(str, int, int, int)
-    def run_analysis(self, fen: str, depth: int, multipv: int, request_id: int) -> None:
+    @Slot(str, int, int, int, int)
+    def run_analysis(self, fen: str, time_ms: int, multipv: int, threads: int, request_id: int) -> None:
         self.thinking_changed.emit(True)
         try:
             board = chess.Board(fen)
@@ -102,7 +102,13 @@ class _EngineWorker(QObject):
             def publish(lines: list) -> None:
                 self.lines_updated.emit(lines, request_id)
 
-            self._manager.analyze_lines(board, depth=depth, multipv=multipv, on_update=publish)
+            self._manager.analyze_lines(
+                board,
+                time_ms=time_ms,
+                multipv=multipv,
+                threads=threads,
+                on_update=publish,
+            )
         except FileNotFoundError as exc:
             self.engine_error.emit(str(exc))
         except Exception as exc:
@@ -124,7 +130,7 @@ class EngineService(QObject):
     engine_error = Signal(str)
     thinking_changed = Signal(bool)
     _search_requested = Signal(str, int, object, object, int, int, int, int)
-    _analysis_requested = Signal(str, int, int, int)
+    _analysis_requested = Signal(str, int, int, int, int)
     _shutdown_requested = Signal()
 
     def __init__(self, manager: EngineManager, parent: Optional[QObject] = None) -> None:
@@ -171,8 +177,15 @@ class EngineService(QObject):
             request_id,
         )
 
-    def request_analysis(self, fen: str, request_id: int, depth: int = 18, multipv: int = 3) -> None:
-        self._analysis_requested.emit(fen, depth, multipv, request_id)
+    def request_analysis(
+        self,
+        fen: str,
+        request_id: int,
+        time_ms: int = 5000,
+        multipv: int = 3,
+        threads: int = 2,
+    ) -> None:
+        self._analysis_requested.emit(fen, time_ms, multipv, threads, request_id)
 
     def cancel_search(self) -> None:
         """Cancels any ongoing engine search immediately."""

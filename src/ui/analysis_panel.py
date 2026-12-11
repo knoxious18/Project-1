@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import html
+import os
 from typing import Optional
 
 import chess
-from PySide6.QtCore import QByteArray, QMimeData, QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QByteArray, QEvent, QMimeData, QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QDrag, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -12,16 +13,23 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QComboBox,
+    QFormLayout,
     QFrame,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
+    QMenu,
     QPushButton,
     QScrollArea,
-    QTabWidget,
+    QSizePolicy,
+    QSpinBox,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
+
+from src.engine.analysis_game import MoveListRow, MoveView
 
 from src.core import BoardManager
 from src.ui.board_widget import PIECE_MIME
@@ -71,6 +79,39 @@ _FLIP_SVG = """
 </svg>
 """
 
+_HAND_SVG = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M8 11V7.2a1.15 1.15 0 0 1 2.3 0V11" fill="none" stroke="#1F2937" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M10.3 10.2V5.6a1.15 1.15 0 0 1 2.3 0V11" fill="none" stroke="#1F2937" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M12.6 10.4V7a1.15 1.15 0 0 1 2.3 0V12.2" fill="none" stroke="#1F2937" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M8 12.2 6.4 13.4c-.8.6-1 1.7-.4 2.5l1 1.6c.7 1.1 1.9 1.8 3.2 1.8h2.4c2.1 0 3.8-1.6 3.8-3.6v-3.2a1.15 1.15 0 0 0-2.3 0" fill="none" stroke="#1F2937" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+"""
+
+_NAV_START_SVG = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M7 6v12M16 7L10 12l6 5" fill="none" stroke="#1F2937" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+"""
+
+_NAV_BACK_SVG = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M14 7L8 12l6 5" fill="none" stroke="#1F2937" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+"""
+
+_NAV_FORWARD_SVG = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M10 7l6 5-6 5" fill="none" stroke="#1F2937" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+"""
+
+_NAV_END_SVG = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M8 7l6 5-6 5M17 6v12" fill="none" stroke="#1F2937" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+"""
+
 _RESET_SVG = """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
   <path d="M12 6a6 6 0 1 1-5.2 3" fill="none" stroke="#1F2937" stroke-width="1.8" stroke-linecap="round"/>
@@ -112,12 +153,13 @@ def _piece_icon(symbol: str, size: int = 40) -> QIcon:
 
 
 class _PieceButton(QPushButton):
-    dragged = Signal(str)
+    released_drag = Signal()
 
     def __init__(self, symbol: str) -> None:
         super().__init__()
         self.symbol = symbol
         self._press: Optional[QPoint] = None
+        self._dragged = False
         self.setCheckable(True)
         self.setFixedSize(44, 44)
         self.setIcon(_piece_icon(symbol))
@@ -137,7 +179,7 @@ class _PieceButton(QPushButton):
         if (event.position().toPoint() - self._press).manhattanLength() < QApplication.startDragDistance():
             return
         self._press = None
-        self.dragged.emit(self.symbol)
+        self._dragged = True
         drag = QDrag(self)
         mime = QMimeData()
         mime.setData(PIECE_MIME, QByteArray(self.symbol.encode("ascii")))
@@ -146,36 +188,79 @@ class _PieceButton(QPushButton):
         drag.setHotSpot(QPoint(18, 18))
         drag.exec(Qt.DropAction.CopyAction)
 
+    def mouseReleaseEvent(self, event) -> None:
+        dragged = self._dragged
+        self._dragged = False
+        self._press = None
+        if dragged:
+            self.setDown(False)
+            event.accept()
+            self.released_drag.emit()
+            return
+        super().mouseReleaseEvent(event)
+
 
 class _LineRow(QFrame):
-    jumped = Signal(list)
+    jumped = Signal(object)
 
-    def __init__(self, line: dict) -> None:
+    def __init__(self, line: dict, expanded: bool = False) -> None:
         super().__init__()
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(4, 4, 4, 4)
-        layout.setSpacing(8)
-        badge = QLabel(str(line.get("eval", "0.00")))
-        self.badge = badge
-        badge.setFixedWidth(58)
-        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        badge.setStyleSheet(
-            "background: #F8FAFC; color: #111827; border: 1px solid #D1D5DB; "
-            "border-radius: 6px; font-weight: 700; padding: 4px;"
-        )
-        moves = QLabel(_pv_html(line))
-        moves.setWordWrap(True)
-        moves.setTextFormat(Qt.TextFormat.RichText)
-        moves.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        moves.setOpenExternalLinks(False)
-        moves.linkActivated.connect(self._on_link)
+        self._expanded = expanded
         self._pv = list(line.get("pv") or [])
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(2, 1, 2, 1)
+        layout.setSpacing(6)
+        badge = QLabel()
+        self.badge = badge
+        badge.setFixedWidth(52)
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.set_eval(str(line.get("eval", "0.00")))
+        self.moves = QLabel(_pv_html(line))
+        self.moves.setMinimumWidth(0)
+        self.moves.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.moves.setTextFormat(Qt.TextFormat.RichText)
+        self.moves.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        self.moves.setOpenExternalLinks(False)
+        self.moves.linkActivated.connect(self._on_link)
+        self._toggle = QToolButton()
+        self._toggle.setAutoRaise(True)
+        self._toggle.setFixedSize(22, 22)
+        self._toggle.clicked.connect(self._on_toggle)
         layout.addWidget(badge)
-        layout.addWidget(moves, stretch=1)
+        layout.addWidget(self.moves, stretch=1)
+        layout.addWidget(self._toggle)
+        self._apply_expand()
+
+    def _on_toggle(self, _checked: bool = False) -> None:
+        self._expanded = not self._expanded
+        self._apply_expand()
+
+    def _apply_expand(self) -> None:
+        self.moves.setWordWrap(self._expanded)
+        if self._expanded:
+            self.moves.setMaximumHeight(16777215)
+            self._toggle.setArrowType(Qt.ArrowType.UpArrow)
+        else:
+            self.moves.setMaximumHeight(20)
+            self._toggle.setArrowType(Qt.ArrowType.DownArrow)
+
+    def is_expanded(self) -> bool:
+        return self._expanded
+
+    def set_eval(self, text: str) -> None:
+        self.badge.setText(text)
+        black_better = text.startswith("-") or text.startswith("#-")
+        if black_better:
+            colors = "background: #111827; color: #F9FAFB; border: 1px solid #111827;"
+        else:
+            colors = "background: #F8FAFC; color: #111827; border: 1px solid #D1D5DB;"
+        self.badge.setStyleSheet(
+            f"{colors} border-radius: 6px; font-weight: 700; padding: 2px;"
+        )
 
     def _on_link(self, href: str) -> None:
         count = int(href)
-        self.jumped.emit(self._pv[:count])
+        self.jumped.emit({"pv": self._pv[:count]})
 
 
 def _pv_html(line: dict) -> str:
@@ -202,16 +287,24 @@ class AnalysisPanel(QWidget):
     piece_selected = Signal(object)
     review_requested = Signal()
     line_jump = Signal(object)
+    fen_edited = Signal()
+    move_goto = Signal(object)
+    move_command = Signal(object, str, str)
+    settings_changed = Signal(int, int, int)
 
     def __init__(self, manager: BoardManager, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.setFixedWidth(420)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         self._manager = manager
         self._updating = False
         self._mode = "setup"
-        self._selected_symbol = "P"
+        self._selected_symbol = "hand"
         self._lines: list[dict] = []
         self._selected_index = 0
         self._line_signature: tuple = ()
+        self._expanded_lines: set[int] = set()
+        self._move_signature: tuple | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -247,17 +340,22 @@ class AnalysisPanel(QWidget):
         self._setup_page.show()
         self.sync_from_board()
         self._emit_piece()
-        self._refresh_selection_label()
 
     def show_lines(self) -> None:
         self._mode = "lines"
         self._setup_page.hide()
         self._lines_page.show()
-        self._status.setText("Đang phân tích... Đi quân trên bàn, hoặc bấm một nước trong hướng đi.")
         self._depth.setText("")
 
+    def editor_mode(self) -> str:
+        if self._selected_symbol == "erase":
+            return "erase"
+        if len(self._selected_symbol) == 1:
+            return "place"
+        return "hand"
+
     def selected_piece(self) -> Optional[chess.Piece]:
-        if self._selected_symbol == "":
+        if self.editor_mode() != "place":
             return None
         return chess.Piece.from_symbol(self._selected_symbol)
 
@@ -274,10 +372,11 @@ class AnalysisPanel(QWidget):
             self._date.text().strip() or "????.??.??",
         )
 
-    def sync_from_board(self) -> None:
+    def sync_from_board(self, include_fen: bool = True) -> None:
         self._updating = True
         fen = self._manager.get_fen()
-        self._fen.setText(fen)
+        if include_fen:
+            self._fen.setText(fen)
         parts = fen.split()
         turn = parts[1] if len(parts) > 1 else "w"
         castle = parts[2] if len(parts) > 2 else "-"
@@ -288,43 +387,156 @@ class AnalysisPanel(QWidget):
         self._black_ooo.setChecked("q" in castle)
         self._updating = False
 
-    def set_played(self, text: str) -> None:
-        self._played.setText(text or "Chưa có nước đi.")
+    def time_seconds(self) -> int:
+        return int(self._time_box.currentData())
+
+    def line_count(self) -> int:
+        return int(self._lines_box.currentData())
+
+    def thread_count(self) -> int:
+        return int(self._threads_box.value())
+
+    def set_engine_options(self, time_s: int, lines: int, threads: int) -> None:
+        self._updating = True
+        index = self._time_box.findData(time_s)
+        if index >= 0:
+            self._time_box.setCurrentIndex(index)
+        line_index = self._lines_box.findData(lines)
+        if line_index >= 0:
+            self._lines_box.setCurrentIndex(line_index)
+        self._threads_box.setValue(threads)
+        self._updating = False
+
+    def show_moves(self, rows: list[MoveListRow]) -> None:
+        signature = tuple(self._row_signature(row) for row in rows)
+        if signature == self._move_signature:
+            return
+        self._move_signature = signature
+        while self._move_layout.count():
+            item = self._move_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        if not rows:
+            empty = QLabel("Chưa có nước đi.")
+            empty.setStyleSheet("color: #9CA3AF; padding: 8px;")
+            self._move_layout.addWidget(empty)
+        for row in rows:
+            self._move_layout.addWidget(self._make_move_row(row))
+        self._move_layout.addStretch(1)
 
     def clear_lines(self) -> None:
         self._lines = []
         self._line_signature = ()
         self._clear_line_widgets()
-        self._status.setText("Đang phân tích...")
         self._depth.setText("")
 
     def set_lines(self, lines: list[dict]) -> None:
         self._lines = list(lines)
         if not lines:
-            self._status.setText("Không có nước đi hợp lệ.")
+            self._depth.setText("")
             return
         depth = max(int(line.get("depth") or 0) for line in lines)
-        self._depth.setText(f"depth={depth} | Stockfish")
-        self._status.setText("Bấm một nước trong hướng đi để nhảy tới thế đó. Đi quân trên bàn để phân tích tiếp.")
+        self._depth.setText(f"depth {depth}")
         signature = tuple((line.get("san"), tuple(line.get("pv") or [])) for line in lines)
         if signature == self._line_signature:
             for index, line in enumerate(lines):
                 item = self._line_layout.itemAt(index)
                 row = item.widget() if item is not None else None
                 if isinstance(row, _LineRow):
-                    row.badge.setText(str(line.get("eval", "0.00")))
+                    row.set_eval(str(line.get("eval", "0.00")))
             return
+        self._expanded_lines = {
+            index for index in self._expanded_lines if index < len(lines)
+        }
         self._line_signature = signature
-        if self._selected_index >= len(lines):
-            self._selected_index = 0
         self._clear_line_widgets()
         for index, line in enumerate(lines):
-            row = _LineRow(line)
+            row = _LineRow(line, expanded=index in self._expanded_lines)
             row.jumped.connect(self.line_jump.emit)
-            if index == self._selected_index:
-                row.setStyleSheet("QFrame { background: rgba(91, 140, 58, 0.12); border-radius: 8px; }")
+            row._toggle.clicked.connect(lambda _checked=False, i=index, widget=row: self._remember_expand(i, widget))
             self._line_layout.addWidget(row)
-        self._line_layout.addStretch(1)
+
+    def _remember_expand(self, index: int, row: _LineRow) -> None:
+        if row.is_expanded():
+            self._expanded_lines.add(index)
+        else:
+            self._expanded_lines.discard(index)
+
+    def _emit_settings(self) -> None:
+        if self._updating:
+            return
+        self.settings_changed.emit(self.time_seconds(), self.line_count(), self.thread_count())
+
+    def _row_signature(self, row: MoveListRow) -> tuple:
+        return (
+            row.kind,
+            row.indent,
+            row.number,
+            None if row.white is None else (row.white.key, row.white.text, row.white.current),
+            None if row.black is None else (row.black.key, row.black.text, row.black.current),
+            tuple((move.key, move.text, move.current) for move in row.moves),
+        )
+
+    def _make_move_row(self, row: MoveListRow) -> QWidget:
+        host = QWidget()
+        layout = QHBoxLayout(host)
+        layout.setContentsMargins(8 + row.indent * 18, 3, 8, 3)
+        layout.setSpacing(12)
+        if row.kind == "pair":
+            number = QLabel(row.number)
+            number.setFixedWidth(32)
+            number.setStyleSheet("color: #9CA3AF;")
+            layout.addWidget(number)
+            layout.addWidget(self._move_cell(row.white, column=True))
+            layout.addWidget(self._move_cell(row.black, column=True))
+            layout.addStretch(1)
+            return host
+        for move in row.moves:
+            layout.addWidget(self._move_cell(move, column=False))
+        layout.addStretch(1)
+        return host
+
+    def _move_cell(self, move: MoveView | None, column: bool) -> QWidget:
+        wrap = QWidget()
+        if column:
+            wrap.setMinimumWidth(120)
+        if move is None:
+            return wrap
+        layout = QHBoxLayout(wrap)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        button = QPushButton(move.text)
+        button.setFlat(True)
+        button.setMinimumHeight(28)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setStyleSheet(
+            "QPushButton { text-align: left; padding: 4px 8px; border-radius: 6px; }"
+            + (
+                "QPushButton { background: rgba(91, 140, 58, 0.28); font-weight: 700; }"
+                if move.current
+                else ""
+            )
+        )
+        button.clicked.connect(lambda _checked=False, key=move.key: self.move_goto.emit(key))
+        button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        button.customContextMenuRequested.connect(
+            lambda pos, key=move.key, source=button: self._move_menu(key, source.mapToGlobal(pos))
+        )
+        layout.addWidget(button)
+        return wrap
+
+    def _move_menu(self, key: int, global_pos) -> None:
+        menu = QMenu(self)
+        menu.addAction("Bình luận", lambda: self._edit_comment(key))
+        menu.addAction("Xóa nước", lambda: self.move_command.emit(key, "delete", ""))
+        menu.addAction("Đưa lên dòng chính", lambda: self.move_command.emit(key, "promote", ""))
+        menu.exec(global_pos)
+
+    def _edit_comment(self, key: int) -> None:
+        text, ok = QInputDialog.getText(self, "Bình luận", "Ghi chú cho nước này:")
+        if ok:
+            self.move_command.emit(key, "comment", text)
 
     def _clear_line_widgets(self) -> None:
         while self._line_layout.count():
@@ -361,23 +573,33 @@ class AnalysisPanel(QWidget):
             row.setSpacing(4)
             for symbol in symbols:
                 button = _PieceButton(symbol)
-                button.setChecked(symbol == "P")
                 button.clicked.connect(lambda _checked=False, sym=symbol: self._choose_piece(sym))
-                button.dragged.connect(self._choose_piece)
+                button.released_drag.connect(self.use_hand)
                 self._piece_group.addButton(button)
                 row.addWidget(button)
             row.addStretch(1)
             tray_layout.addLayout(row)
-        eraser = _icon_button(_ERASER_SVG, "Tẩy quân đang chọn trên bàn", checkable=True)
-        eraser.clicked.connect(lambda _checked=False: self._choose_piece(""))
+        tools = QHBoxLayout()
+        tools.setSpacing(4)
+        hand = _icon_button(_HAND_SVG, "Bàn tay: kéo quân có sẵn trên bàn", checkable=True)
+        hand.symbol = "hand"
+        hand.setChecked(True)
+        hand.clicked.connect(lambda _checked=False: self._choose_piece("hand"))
+        self._hand_button = hand
+        self._piece_group.addButton(hand)
+        tools.addWidget(hand)
+        eraser = _icon_button(_ERASER_SVG, "Tẩy một ô", checkable=True)
+        eraser.symbol = "erase"
+        eraser.clicked.connect(lambda _checked=False: self._choose_piece("erase"))
         self._piece_group.addButton(eraser)
-        self._eraser = eraser
-        tray_layout.addWidget(eraser, alignment=Qt.AlignmentFlag.AlignLeft)
-        self._selection_label = QLabel()
-        self._selection_label.setStyleSheet("font-weight: 700; padding: 2px 4px;")
-        tray_layout.addWidget(self._selection_label)
-        self._refresh_selection_label()
+        tools.addWidget(eraser)
+        tools.addStretch(1)
+        tray_layout.addLayout(tools)
         layout.addWidget(tray)
+        self._tray = tray
+        self._setup_page_ref = page
+        page.installEventFilter(self)
+        tray.installEventFilter(self)
 
         controls = QHBoxLayout()
         self._turn = QComboBox()
@@ -416,6 +638,7 @@ class AnalysisPanel(QWidget):
 
         self._fen = QLineEdit()
         self._fen.setPlaceholderText("FEN")
+        self._fen.textChanged.connect(self._on_fen_edited)
         layout.addWidget(self._fen)
 
         self._event = QLineEdit()
@@ -437,7 +660,8 @@ class AnalysisPanel(QWidget):
         load.clicked.connect(self._emit_load)
         layout.addWidget(load)
         layout.addStretch(1)
-        self._add_nav(layout)
+        for label in page.findChildren(QLabel):
+            label.installEventFilter(self)
         return page
 
     def _build_lines(self) -> QWidget:
@@ -457,75 +681,131 @@ class AnalysisPanel(QWidget):
         header.addStretch(1)
         layout.addLayout(header)
 
-        tabs = QTabWidget()
-        analysis_tab = QWidget()
-        analysis_layout = QVBoxLayout(analysis_tab)
-        analysis_layout.setContentsMargins(0, 8, 0, 0)
+        form = QFormLayout()
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setSpacing(6)
+        self._time_box = QComboBox()
+        for seconds in (1, 2, 3, 5, 10, 15, 20, 30):
+            self._time_box.addItem(f"{seconds} giây", seconds)
+        self._time_box.setCurrentIndex(self._time_box.findData(5))
+        self._time_box.currentIndexChanged.connect(self._emit_settings)
+        form.addRow("Thời gian tối đa", self._time_box)
+        self._lines_box = QComboBox()
+        for count in range(1, 6):
+            self._lines_box.addItem(str(count), count)
+        self._lines_box.setCurrentIndex(self._lines_box.findData(3))
+        self._lines_box.currentIndexChanged.connect(self._emit_settings)
+        form.addRow("Số hướng đi", self._lines_box)
+        self._threads_box = QSpinBox()
+        self._threads_box.setRange(1, max(1, os.cpu_count() or 1))
+        self._threads_box.setValue(2)
+        self._threads_box.valueChanged.connect(self._emit_settings)
+        form.addRow("Số luồng", self._threads_box)
+        layout.addLayout(form)
+
         meta = QHBoxLayout()
-        self._status = QLabel("Đang phân tích...")
         self._depth = QLabel("")
         self._depth.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        meta.addWidget(self._status)
+        meta.addStretch(1)
         meta.addWidget(self._depth)
-        analysis_layout.addLayout(meta)
+        layout.addLayout(meta)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        host = QWidget()
-        self._line_layout = QVBoxLayout(host)
+        line_host = QWidget()
+        line_host.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        self._line_layout = QVBoxLayout(line_host)
         self._line_layout.setContentsMargins(0, 0, 0, 0)
-        self._line_layout.setSpacing(6)
-        scroll.setWidget(host)
-        analysis_layout.addWidget(scroll, stretch=1)
-        tabs.addTab(analysis_tab, "Phân tích")
+        self._line_layout.setSpacing(4)
+        layout.addWidget(line_host)
 
-        later = QLabel("Phần này sẽ làm ở mốc sau.")
-        later.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        later.setWordWrap(True)
-        games = QWidget()
-        games_layout = QVBoxLayout(games)
-        games_layout.addWidget(later)
-        tabs.addTab(games, "Ván đấu")
-        explore = QWidget()
-        explore_layout = QVBoxLayout(explore)
-        explore_layout.addWidget(QLabel("Phần này sẽ làm ở mốc sau."))
-        tabs.addTab(explore, "Khai cuộc")
-        layout.addWidget(tabs, stretch=1)
-
-        names = QLabel("White — Black")
-        names.setStyleSheet("font-weight: 700;")
-        layout.addWidget(names)
-        layout.addWidget(QLabel("Nước đã đi"))
-        self._played = QLabel("Chưa có nước đi.")
-        self._played.setWordWrap(True)
-        self._played.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._played.setStyleSheet("font-family: Consolas, monospace; padding: 6px;")
-        layout.addWidget(self._played)
+        move_scroll = QScrollArea()
+        move_scroll.setWidgetResizable(True)
+        move_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        move_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        move_scroll.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+        move_host = QWidget()
+        move_host.setMinimumWidth(0)
+        self._move_layout = QVBoxLayout(move_host)
+        self._move_layout.setContentsMargins(0, 8, 0, 8)
+        self._move_layout.setSpacing(6)
+        move_scroll.setWidget(move_host)
+        layout.addWidget(move_scroll, stretch=1)
+        self.show_moves([])
         self._add_nav(layout)
         return page
 
     def _add_nav(self, layout: QVBoxLayout) -> None:
         row = QHBoxLayout()
-        for label, action in (("⏮", "start"), ("◀", "back"), ("▶", "forward"), ("⏭", "end")):
-            button = QPushButton(label)
-            button.setMinimumHeight(36)
+        tips = {
+            "start": "Về nước đầu của ván đã lưu",
+            "back": "Lùi một nước trong ván đã lưu",
+            "forward": "Tiến một nước trong ván đã lưu",
+            "end": "Tới nước cuối của ván đã lưu",
+        }
+        icons = {
+            "start": _NAV_START_SVG,
+            "back": _NAV_BACK_SVG,
+            "forward": _NAV_FORWARD_SVG,
+            "end": _NAV_END_SVG,
+        }
+        for action in ("start", "back", "forward", "end"):
+            button = QPushButton()
+            button.setIcon(_svg_icon(icons[action], 22))
+            button.setIconSize(QSize(22, 22))
+            button.setMinimumHeight(42)
+            button.setToolTip(tips[action])
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setStyleSheet(_ICON_BUTTON_STYLE)
             button.clicked.connect(lambda _checked=False, name=action: self.nav_requested.emit(name))
             row.addWidget(button)
         layout.addLayout(row)
 
+    def use_hand(self) -> None:
+        already = self._selected_symbol == "hand"
+        self._selected_symbol = "hand"
+        self._hand_button.setChecked(True)
+        if not already:
+            self._emit_piece()
+
     def _choose_piece(self, symbol: str) -> None:
+        if symbol == self._selected_symbol:
+            self.use_hand()
+            return
         self._selected_symbol = symbol
         for button in self._piece_group.buttons():
             button.setChecked(getattr(button, "symbol", "") == symbol)
-        self._refresh_selection_label()
         self._emit_piece()
 
-    def _refresh_selection_label(self) -> None:
-        self._selection_label.setText(f"Đang chọn: {_PIECE_NAMES.get(self._selected_symbol, '')}")
+    def eventFilter(self, watched, event) -> bool:
+        if (
+            event.type() == QEvent.Type.MouseButtonPress
+            and (
+                watched in (self._setup_page_ref, self._tray)
+                or isinstance(watched, QLabel)
+            )
+            and self._mode == "setup"
+            and self._selected_symbol != "hand"
+        ):
+            self.use_hand()
+        return super().eventFilter(watched, event)
 
     def _emit_piece(self) -> None:
         self.piece_selected.emit(self.selected_piece())
+
+    def _on_fen_edited(self, text: str) -> None:
+        if self._updating or self._mode != "setup":
+            return
+        raw = text.strip()
+        if not raw:
+            return
+        try:
+            board = chess.Board(raw)
+        except ValueError:
+            return
+        if board.fen() == self._manager.get_fen():
+            return
+        self._manager.load_fen(board.fen())
+        self.sync_from_board(include_fen=False)
+        self.fen_edited.emit()
 
     def _emit_load(self) -> None:
         self.load_requested.emit(self._fen.text().strip())

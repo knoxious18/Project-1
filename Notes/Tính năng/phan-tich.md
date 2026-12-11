@@ -1,22 +1,24 @@
 # Phân tích ván
 
-Trạng thái: đang làm
+Trạng thái: đã chơi được
 
-Người dùng làm được: từ intro mở Phân tích, đặt quân trên bàn (bấm hoặc kéo từ khay), thấy quân đang chọn, chọn lượt đi và quyền nhập thành, sửa FEN, rồi tải. Trong lúc phân tích vẫn đi được quân trên bàn. Stockfish hiện 3 hướng đi. Bấm một nước trong hướng đi thì bàn nhảy tới thế đó và dòng nước đã đi hiện bên dưới. Nút mũi tên đi tới lui trên hướng đang chọn.
+Người dùng làm được: từ intro mở Phân tích. Lúc dựng thế cờ, mặc định là bàn tay để kéo quân có sẵn; bấm một quân trong khay thì mới đặt quân đó, bấm ra chỗ khác hoặc kéo thả xong thì về bàn tay. Chọn lượt đi và quyền nhập thành. Gõ FEN hợp lệ thì bàn đổi ngay. Nút tải gửi thế đó cho engine. Trong lúc phân tích chỉnh được thời gian tối đa, số hướng đi và số luồng. Mỗi hướng đi là một dòng, đủ số dòng đã chọn, mũi tên bên phải mở đầy đủ. Ô điểm âm nền đen. Bấm một nước trong hướng đi thì nước đó vào ván. Bấm một nước trong bảng thì bàn về đúng thế đó. Bảng nước giữ nguyên khi lùi; đi hướng khác thì thành nhánh mới. Chuột phải trên một nước để bình luận, xóa, hoặc đưa lên dòng chính. Mũi tên nhỏ đi một nước, mũi tên lớn về đầu hoặc tới cuối dòng chính.
 
-Code hiện tại: `src/ui/analysis_panel.py`, `src/engine/lines.py`, `src/engine/engine_manager.py`, `src/ui/board_widget.py`
+Code hiện tại: `src/ui/analysis_panel.py`, `src/engine/analysis_game.py`, `src/engine/lines.py`, `src/engine/engine_manager.py`, `src/ui/board_widget.py`
 
 Đã chốt:
 - Dùng cùng file Stockfish với [[choi-ai]], nhưng phân tích ở sức mạnh đầy đủ, xem [[phan-tich-suc-manh]]
 - Dựng thế cờ xong mới chạy line. Thế không hợp lệ thì không gửi cho engine
-- Khay quân kéo thả được. Nút tẩy, xóa bàn, xoay, về thế ban đầu là icon
+- Khay quân kéo thả được, thả xong thì về bàn tay. Nút tẩy, xóa bàn, xoay, về thế ban đầu là icon
 - Phân tích không khóa bàn. Nước tự đi hoặc nước bấm trong line được ghi từ thế gốc
+- Mũi tên không lấy nước từ line. Cột phân tích giữ bề ngang cố định để bàn cờ không co giãn khi engine cập nhật
+- Ván phân tích là cây nước của python-chess. Nước đã đi không mất khi lùi. Nước khác cùng một thế thành biến
+- FEN đọc được thì cập nhật bàn ngay, chưa cần bấm tải. Cách dùng bàn và các lỗi giao diện nằm ở [[phan-tich-thao-tac]]
 
 Còn lại:
 - Accuracy
 - Phân loại nước: best, excellent, good, inaccuracy, mistake, blunder, miss
 - Đồ thị đánh giá
-- Tab Ván đấu và Khai cuộc mới là chỗ trống
 
 ![[Pasted image 20261125004351.png|529]]
 
