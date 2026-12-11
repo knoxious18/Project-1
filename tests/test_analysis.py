@@ -2,7 +2,7 @@ import chess
 from chess.engine import Cp, Mate, PovScore
 
 from src.core import BoardManager
-from src.engine.lines import format_pv, format_white_eval, lines_from_infos, position_is_analyzable
+from src.engine.lines import format_played, format_pv, format_white_eval, lines_from_infos, position_is_analyzable
 
 
 def test_editor_places_a_piece_and_can_clear_the_board() -> None:
@@ -31,6 +31,14 @@ def test_line_text_uses_white_point_of_view() -> None:
     board = chess.Board()
     text = format_pv(board, [chess.Move.from_uci("e2e4"), chess.Move.from_uci("e7e6")])
     assert text == "1. e4 e6"
+
+
+def test_played_moves_are_written_from_the_root() -> None:
+    text = format_played(
+        chess.STARTING_FEN,
+        ["e2e4", "e7e5", "g1f3"],
+    )
+    assert text == "1. e4 e5 2. Nf3"
 
 
 def test_invalid_position_is_rejected() -> None:

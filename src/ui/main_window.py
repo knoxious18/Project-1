@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 
 from src.core import AppSettings, BoardManager, load_settings, save_settings
 from src.engine import DEFAULT_DIFFICULTY_LEVEL, DIFFICULTY_PRESETS, EngineManager, EngineService
-from src.engine.lines import position_is_analyzable
+from src.engine.lines import format_played, position_is_analyzable
 from src.ui.ai_setup_dialog import AiSetupDialog
 from src.ui.analysis_panel import AnalysisPanel
 from src.ui.board_widget import BoardWidget
@@ -199,6 +199,7 @@ class MainWindow(QMainWindow):
         self._analysis_panel.nav_requested.connect(self._on_analysis_nav)
         self._analysis_panel.piece_selected.connect(self._on_analysis_piece)
         self._analysis_panel.review_requested.connect(self._start_analysis)
+        self._analysis_panel.line_jump.connect(self._on_analysis_jump)
         self._side_stack.addWidget(self._analysis_panel)
 
         self._apply_ui_mode(self._settings.ui_mode)
@@ -299,6 +300,8 @@ class MainWindow(QMainWindow):
         if self._game_mode == "analysis":
             if self._analysis_panel.is_setup():
                 self._analysis_panel.sync_from_board()
+            else:
+                self._capture_analysis_move()
             return
         if self._game_mode != "ai":
             return
@@ -382,9 +385,10 @@ class MainWindow(QMainWindow):
         self._analysis_path.clear()
         self._analysis_future.clear()
         self._board_widget.set_editor(False)
-        self._board_widget.set_allowed_colors(set())
+        self._board_widget.set_allowed_colors(None)
         self._board_widget.clear_selection()
         self._analysis_panel.show_lines()
+        self._analysis_panel.set_played("")
         self._refresh_ui()
         self._start_analysis()
 
@@ -425,6 +429,7 @@ class MainWindow(QMainWindow):
             return
         self._analysis_request += 1
         request_id = self._analysis_request
+        self._analysis_panel.clear_lines()
         self._engine_service.cancel_search()
         self._engine_service.request_analysis(self._manager.get_fen(), request_id)
 
@@ -441,8 +446,10 @@ class MainWindow(QMainWindow):
             board.push_uci(uci)
         self._manager.load_fen(board.fen())
         self._board_widget.clear_selection()
+        self._board_widget.set_allowed_colors(None)
         self._board_widget.update()
         self._refresh_ui()
+        self._analysis_panel.set_played(format_played(self._analysis_root, self._analysis_path))
 
     def _on_analysis_nav(self, action: str) -> None:
         if self._game_mode != "analysis" or self._analysis_panel.is_setup():
@@ -474,6 +481,29 @@ class MainWindow(QMainWindow):
                 self._analysis_path.extend(str(move) for move in pv)
         else:
             return
+        self._replay_analysis_path()
+        self._analysis_panel.show_lines()
+        self._start_analysis()
+
+    def _capture_analysis_move(self) -> None:
+        history = self._manager.get_move_history()
+        if not history:
+            return
+        uci = history[-1].uci
+        if self._analysis_path and self._analysis_path[-1] == uci:
+            return
+        self._analysis_path.append(uci)
+        self._analysis_future.clear()
+        self._analysis_panel.set_played(format_played(self._analysis_root, self._analysis_path))
+        self._start_analysis()
+
+    def _on_analysis_jump(self, ucis: object) -> None:
+        if self._game_mode != "analysis" or self._analysis_panel.is_setup():
+            return
+        if not isinstance(ucis, list) or not ucis:
+            return
+        self._analysis_path.extend(str(move) for move in ucis)
+        self._analysis_future.clear()
         self._replay_analysis_path()
         self._analysis_panel.show_lines()
         self._start_analysis()

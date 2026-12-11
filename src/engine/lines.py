@@ -52,6 +52,20 @@ def lines_from_infos(board: chess.Board, infos: list[dict[str, Any]]) -> list[di
     return lines
 
 
+def format_played(root_fen: str, ucis: list[str]) -> str:
+    board = chess.Board(root_fen)
+    moves: list[chess.Move] = []
+    for uci in ucis:
+        move = chess.Move.from_uci(uci)
+        if move not in board.legal_moves:
+            break
+        moves.append(move)
+        board.push(move)
+    if not moves:
+        return ""
+    return format_pv(chess.Board(root_fen), moves)
+
+
 def position_is_analyzable(fen: str) -> Optional[str]:
     try:
         board = chess.Board(fen.strip())
