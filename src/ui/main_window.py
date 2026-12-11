@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import chess
+import chess.pgn
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
@@ -23,7 +24,9 @@ from PySide6.QtWidgets import (
 
 from src.core import AppSettings, BoardManager, load_settings, save_settings
 from src.engine import DEFAULT_DIFFICULTY_LEVEL, DIFFICULTY_PRESETS, EngineManager, EngineService
+from src.engine.lines import position_is_analyzable
 from src.ui.ai_setup_dialog import AiSetupDialog
+from src.ui.analysis_panel import AnalysisPanel
 from src.ui.board_widget import BoardWidget
 from src.ui.intro_widget import IntroWidget
 from src.ui.settings_dialog import SettingsDialog
@@ -68,7 +71,7 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("RealChess — Bàn cờ & Luật chuẩn")
-        self.resize(980, 680)
+        self.resize(1080, 720)
 
         self._manager = BoardManager()
         self._settings = load_settings()
@@ -76,6 +79,10 @@ class MainWindow(QMainWindow):
         self._human_color: chess.Color = chess.WHITE
         self._ai_difficulty: int = DEFAULT_DIFFICULTY_LEVEL
         self._ai_request_id: int = 0
+        self._analysis_request: int = 0
+        self._analysis_root: str = chess.STARTING_FEN
+        self._analysis_path: list[str] = []
+        self._analysis_future: list[str] = []
 
         engine_mgr = EngineManager(
             engine_path=self._settings.engine_path,
@@ -84,6 +91,7 @@ class MainWindow(QMainWindow):
         )
         self._engine_service = EngineService(engine_mgr, parent=self)
         self._engine_service.move_ready.connect(self._on_ai_move_ready)
+        self._engine_service.lines_updated.connect(self._on_analysis_lines)
         self._engine_service.thinking_changed.connect(self._on_ai_thinking_changed)
         self._engine_service.engine_error.connect(self._on_ai_error)
 
@@ -112,10 +120,12 @@ class MainWindow(QMainWindow):
         self._board_widget.status_message.connect(self._show_error)
         main_layout.addWidget(self._board_widget, stretch=3)
 
-        # Right: Control panel
-        side_panel = QVBoxLayout()
+        self._side_stack = QStackedWidget()
+        main_layout.addWidget(self._side_stack, stretch=2)
+        play_side = QWidget()
+        self._side_stack.addWidget(play_side)
+        side_panel = QVBoxLayout(play_side)
         side_panel.setSpacing(10)
-        main_layout.addLayout(side_panel, stretch=2)
 
         self._status_label = QLabel()
         self._status_label.setWordWrap(True)
@@ -178,6 +188,19 @@ class MainWindow(QMainWindow):
         pgn_btn.clicked.connect(self._on_pgn_dialog)
         side_panel.addWidget(pgn_btn)
 
+        self._analysis_panel = AnalysisPanel(self._manager)
+        self._analysis_panel.home_requested.connect(self._on_back_to_intro)
+        self._analysis_panel.setup_requested.connect(self._on_analysis_setup)
+        self._analysis_panel.load_requested.connect(self._on_analysis_load)
+        self._analysis_panel.flip_requested.connect(self._on_flip)
+        self._analysis_panel.reset_requested.connect(self._on_analysis_reset)
+        self._analysis_panel.clear_requested.connect(self._on_analysis_clear)
+        self._analysis_panel.save_requested.connect(self._on_analysis_save)
+        self._analysis_panel.nav_requested.connect(self._on_analysis_nav)
+        self._analysis_panel.piece_selected.connect(self._on_analysis_piece)
+        self._analysis_panel.review_requested.connect(self._start_analysis)
+        self._side_stack.addWidget(self._analysis_panel)
+
         self._apply_ui_mode(self._settings.ui_mode)
         self._refresh_ui()
 
@@ -209,10 +232,15 @@ class MainWindow(QMainWindow):
             lines.append(f"{white_rec.move_number}. {white_rec.san}{black_part}")
         return "\n".join(lines)
 
+    def _show_play_panel(self) -> None:
+        self._board_widget.set_editor(False)
+        self._side_stack.setCurrentIndex(0)
+
     def _on_play_human(self) -> None:
         self._cancel_ai_search()
         self._game_mode = "human"
         self._ai_indicator_label.hide()
+        self._show_play_panel()
         self._board_widget.set_allowed_colors(None)
         self._stack.setCurrentIndex(1)
 
@@ -257,6 +285,7 @@ class MainWindow(QMainWindow):
         self._board_widget.clear_selection()
         self._board_widget.clear_annotations()
         self._board_widget.set_flipped(self._human_color == chess.BLACK)
+        self._show_play_panel()
         self._stack.setCurrentIndex(1)
         self._on_board_changed()
 
@@ -267,6 +296,10 @@ class MainWindow(QMainWindow):
 
     def _on_board_changed(self) -> None:
         self._refresh_ui()
+        if self._game_mode == "analysis":
+            if self._analysis_panel.is_setup():
+                self._analysis_panel.sync_from_board()
+            return
         if self._game_mode != "ai":
             return
 
@@ -319,14 +352,158 @@ class MainWindow(QMainWindow):
         self._show_error(message)
 
     def _on_analysis(self) -> None:
-        QMessageBox.information(
+        self._cancel_ai_search()
+        self._analysis_request += 1
+        self._game_mode = "analysis"
+        self._manager.reset()
+        self._analysis_root = self._manager.get_fen()
+        self._analysis_path.clear()
+        self._analysis_future.clear()
+        self._board_widget.clear_annotations()
+        self._side_stack.setCurrentWidget(self._analysis_panel)
+        self._analysis_panel.show_setup()
+        self._board_widget.set_editor(True, self._analysis_panel.selected_piece())
+        self._stack.setCurrentIndex(1)
+        self._refresh_ui()
+
+    def _on_analysis_piece(self, piece: object) -> None:
+        if self._game_mode == "analysis" and self._analysis_panel.is_setup():
+            self._board_widget.set_editor(True, piece if isinstance(piece, chess.Piece) else None)
+
+    def _on_analysis_load(self, fen: str) -> None:
+        reason = position_is_analyzable(fen)
+        if reason:
+            self._show_error(reason)
+            return
+        if not self._ensure_engine_available():
+            return
+        self._manager.load_fen(fen)
+        self._analysis_root = self._manager.get_fen()
+        self._analysis_path.clear()
+        self._analysis_future.clear()
+        self._board_widget.set_editor(False)
+        self._board_widget.set_allowed_colors(set())
+        self._board_widget.clear_selection()
+        self._analysis_panel.show_lines()
+        self._refresh_ui()
+        self._start_analysis()
+
+    def _on_analysis_setup(self) -> None:
+        self._cancel_ai_search()
+        self._analysis_request += 1
+        self._manager.load_fen(self._analysis_root)
+        self._analysis_path.clear()
+        self._analysis_future.clear()
+        self._analysis_panel.show_setup()
+        self._board_widget.set_editor(True, self._analysis_panel.selected_piece())
+        self._board_widget.set_allowed_colors(None)
+        self._refresh_ui()
+
+    def _on_analysis_reset(self) -> None:
+        self._cancel_ai_search()
+        self._analysis_request += 1
+        self._game_mode = "analysis"
+        self._manager.reset()
+        self._analysis_root = self._manager.get_fen()
+        self._analysis_path.clear()
+        self._analysis_future.clear()
+        self._board_widget.clear_annotations()
+        self._analysis_panel.show_setup()
+        self._board_widget.set_editor(True, self._analysis_panel.selected_piece())
+        self._refresh_ui()
+
+    def _on_analysis_clear(self) -> None:
+        self._manager.clear_pieces()
+        self._board_widget.update()
+        self._refresh_ui()
+        self._analysis_panel.sync_from_board()
+
+    def _start_analysis(self) -> None:
+        if self._game_mode != "analysis" or self._analysis_panel.is_setup():
+            return
+        if not self._ensure_engine_available():
+            return
+        self._analysis_request += 1
+        request_id = self._analysis_request
+        self._engine_service.cancel_search()
+        self._engine_service.request_analysis(self._manager.get_fen(), request_id)
+
+    def _on_analysis_lines(self, lines: object, request_id: int) -> None:
+        if request_id != self._analysis_request or self._game_mode != "analysis":
+            return
+        if self._analysis_panel.is_setup() or not isinstance(lines, list):
+            return
+        self._analysis_panel.set_lines(lines)
+
+    def _replay_analysis_path(self) -> None:
+        board = chess.Board(self._analysis_root)
+        for uci in self._analysis_path:
+            board.push_uci(uci)
+        self._manager.load_fen(board.fen())
+        self._board_widget.clear_selection()
+        self._board_widget.update()
+        self._refresh_ui()
+
+    def _on_analysis_nav(self, action: str) -> None:
+        if self._game_mode != "analysis" or self._analysis_panel.is_setup():
+            return
+        if action == "start":
+            walked = self._analysis_path + list(reversed(self._analysis_future))
+            self._analysis_path = []
+            self._analysis_future = list(reversed(walked))
+        elif action == "back":
+            if not self._analysis_path:
+                return
+            self._analysis_future.append(self._analysis_path.pop())
+        elif action == "forward":
+            if self._analysis_future:
+                self._analysis_path.append(self._analysis_future.pop())
+            else:
+                line = self._analysis_panel.selected_line()
+                pv = list((line or {}).get("pv") or [])
+                if not pv:
+                    return
+                self._analysis_path.append(str(pv[0]))
+        elif action == "end":
+            if self._analysis_future:
+                while self._analysis_future:
+                    self._analysis_path.append(self._analysis_future.pop())
+            else:
+                line = self._analysis_panel.selected_line()
+                pv = list((line or {}).get("pv") or [])
+                self._analysis_path.extend(str(move) for move in pv)
+        else:
+            return
+        self._replay_analysis_path()
+        self._analysis_panel.show_lines()
+        self._start_analysis()
+
+    def _on_analysis_save(self) -> None:
+        picked, _ = QFileDialog.getSaveFileName(
             self,
-            "Phân tích ván cờ",
-            "Tính năng Phân tích ván cờ sẽ được triển khai ở các mốc tiếp theo.",
+            "Lưu thế cờ",
+            "position.pgn",
+            "PGN (*.pgn)",
         )
+        if not picked:
+            return
+        event, site, date = self._analysis_panel.headers()
+        game = chess.pgn.Game()
+        game.headers["Event"] = event
+        game.headers["Site"] = site
+        game.headers["Date"] = date
+        root = chess.Board(self._analysis_root)
+        game.setup(root)
+        node = game
+        for uci in self._analysis_path:
+            node = node.add_variation(chess.Move.from_uci(uci))
+        with open(picked, "w", encoding="utf-8") as handle:
+            handle.write(str(game))
 
     def _on_back_to_intro(self) -> None:
         self._cancel_ai_search()
+        self._analysis_request += 1
+        self._board_widget.set_editor(False)
         self._stack.setCurrentIndex(0)
 
     def _on_new_game(self) -> None:
@@ -372,8 +549,9 @@ class MainWindow(QMainWindow):
                 "QPushButton { background-color: #1E2329; color: #F3F4F6; "
                 "border: 1px solid #2D333B; border-radius: 6px; padding: 4px 10px; }"
                 "QPushButton:hover { border-color: #5B8C3A; }"
-                "QPlainTextEdit, QLineEdit { background-color: #1E2329; color: #F3F4F6; "
+                "QPlainTextEdit, QLineEdit, QComboBox, QTextEdit { background-color: #1E2329; color: #F3F4F6; "
                 "border: 1px solid #2D333B; border-radius: 6px; padding: 4px; }"
+                "QCheckBox { color: #F3F4F6; }"
             )
         else:
             self.setStyleSheet(
@@ -382,8 +560,9 @@ class MainWindow(QMainWindow):
                 "QPushButton { background-color: #FFFFFF; color: #111827; "
                 "border: 1px solid #E5E7EB; border-radius: 6px; padding: 4px 10px; }"
                 "QPushButton:hover { border-color: #5B8C3A; }"
-                "QPlainTextEdit, QLineEdit { background-color: #FFFFFF; color: #111827; "
+                "QPlainTextEdit, QLineEdit, QComboBox { background-color: #FFFFFF; color: #111827; "
                 "border: 1px solid #E5E7EB; border-radius: 6px; padding: 4px; }"
+                "QCheckBox { color: #111827; }"
             )
 
     def _on_load_fen(self) -> None:

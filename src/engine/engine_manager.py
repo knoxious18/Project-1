@@ -7,12 +7,14 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable, Optional, Protocol
 
 import chess
 import chess.engine
 
+from .lines import lines_from_infos
 from .difficulty import (
     DEFAULT_DIFFICULTY_LEVEL,
     DifficultyPreset,
@@ -262,3 +264,56 @@ class EngineManager:
         if not candidates and analysis.info.get("pv"):
             candidates = [analysis.info]
         return self._play_style.select_move(board, candidates, difficulty_level)
+
+    def analyze_lines(
+        self,
+        board: chess.Board,
+        depth: int = 18,
+        multipv: int = 3,
+        on_update: Optional[Callable[[list[dict[str, Any]]], None]] = None,
+    ) -> Optional[list[dict[str, Any]]]:
+        if self._engine is None:
+            self.start()
+
+        self._cancelled = False
+        full_strength: dict[str, Any] = {}
+        if "UCI_LimitStrength" in self._engine.options:
+            full_strength["UCI_LimitStrength"] = False
+        if "Skill Level" in self._engine.options:
+            full_strength["Skill Level"] = 20
+        if full_strength:
+            self._engine.configure(full_strength)
+
+        analysis = self._engine.analysis(board, chess.engine.Limit(depth=depth), multipv=multipv)
+        with self._lock:
+            self._active_analysis = analysis
+
+        latest: list[dict[str, Any]] = []
+        expected = min(multipv, sum(1 for _ in board.legal_moves))
+        deadline = time.monotonic() + 20.0
+        try:
+            while time.monotonic() < deadline:
+                if self._cancelled:
+                    analysis.stop()
+                    return None
+                infos = [info for info in analysis.multipv if info.get("pv")]
+                latest = lines_from_infos(board, infos)
+                if on_update is not None and latest:
+                    on_update(latest)
+                deep_enough = expected > 0 and len(latest) >= expected and all(
+                    line["depth"] >= depth for line in latest[:expected]
+                )
+                if deep_enough or expected == 0:
+                    break
+                time.sleep(0.3)
+        finally:
+            with self._lock:
+                self._active_analysis = None
+            try:
+                analysis.stop()
+            except Exception as exc:
+                logger.debug("Ignored stop after analysis: %s", exc)
+
+        if self._cancelled:
+            return None
+        return latest

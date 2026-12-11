@@ -18,3 +18,5 @@ Chỉ thêm mục mới ở cuối file. Cách viết nằm ở [[Cách ghi]]. T
 - Sắp lại Notes theo [[Cách ghi]]. Bản EXP và checklist cũ chuyển vào `Lưu trữ/`
 - Tính năng / choi-ai: 25 mức Elo theo mốc Chess.com, từ Beginner 250 đến Maximum 3200
 - Quyết định: [[elo-duoi-1320]] — Stockfish không đánh dưới 1320, app tự xin nhiều nước rồi chọn nước yếu hơn
+- Tính năng / phan-tich: dựng thế cờ, rồi hiện 3 hướng đi của Stockfish
+- Quyết định: [[phan-tich-suc-manh]] — phân tích không dùng mức Elo của ván đấu
