@@ -7,13 +7,15 @@ from typing import Optional
 
 import chess
 from PySide6.QtCore import QByteArray, QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QFont, QMouseEvent, QPainter, QPen, QPolygonF
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from src.core import AppSettings, BoardManager
 from src.ui.promotion_dialog import PromotionDialog
 from src.ui.themes import ANIMATION_SPEEDS, BOARD_THEMES, BoardTheme, build_piece_svg
+
+PIECE_MIME = "application/x-realchess-piece"
 
 
 class BoardWidget(QWidget):
@@ -65,6 +67,7 @@ class BoardWidget(QWidget):
         self.setMinimumSize(440, 440)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMouseTracking(True)
+        self.setAcceptDrops(True)
 
     def apply_settings(self, settings: AppSettings) -> None:
         """Applies board theme, piece style, and animation speed."""
@@ -395,6 +398,30 @@ class BoardWidget(QWidget):
                 sq,
                 self.ARROW_PREVIEW_COLOR,
             )
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if self._editor and event.mimeData().hasFormat(PIECE_MIME):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event: QDragEnterEvent) -> None:
+        self.dragEnterEvent(event)
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        if not self._editor or not event.mimeData().hasFormat(PIECE_MIME):
+            event.ignore()
+            return
+        square = self._pos_to_square(event.position())
+        symbol = bytes(event.mimeData().data(PIECE_MIME)).decode("ascii")
+        if square is None or not symbol:
+            event.ignore()
+            return
+        piece = chess.Piece.from_symbol(symbol)
+        self._editor_piece = piece
+        self._manager.place_piece(square, piece)
+        self.board_changed.emit()
+        event.acceptProposedAction()
 
     def _editor_click(self, pos: QPointF, erase: bool) -> None:
         square = self._pos_to_square(pos)

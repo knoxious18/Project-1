@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import html
 from typing import Optional
 
 import chess
-from PySide6.QtCore import QByteArray, QSize, Qt, Signal
-from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtCore import QByteArray, QMimeData, QPoint, QSize, Qt, Signal
+from PySide6.QtGui import QDrag, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QCheckBox,
     QComboBox,
@@ -22,9 +24,81 @@ from PySide6.QtWidgets import (
 )
 
 from src.core import BoardManager
+from src.ui.board_widget import PIECE_MIME
 from src.ui.themes import build_piece_svg
 
 _PIECE_ORDER = ("P", "N", "B", "R", "Q", "K", "p", "n", "b", "r", "q", "k")
+
+
+_PIECE_NAMES = {
+    "P": "Tốt trắng",
+    "N": "Mã trắng",
+    "B": "Tượng trắng",
+    "R": "Xe trắng",
+    "Q": "Hậu trắng",
+    "K": "Vua trắng",
+    "p": "Tốt đen",
+    "n": "Mã đen",
+    "b": "Tượng đen",
+    "r": "Xe đen",
+    "q": "Hậu đen",
+    "k": "Vua đen",
+    "": "Tẩy quân",
+}
+
+_ICON_BUTTON_STYLE = (
+    "QPushButton { background: #F3F4F6; border: 1px solid #D1D5DB; border-radius: 8px; }"
+    "QPushButton:hover { border-color: #5B8C3A; }"
+    "QPushButton:checked { border: 2px solid #5B8C3A; background: #D9EFC4; }"
+)
+
+_TRASH_SVG = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M5 7h14M9 7V5h6v2M8 7l1 12h6l1-12" fill="none" stroke="#1F2937" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+"""
+
+_ERASER_SVG = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M4 16l6-8 8 6-4 5H8z" fill="none" stroke="#1F2937" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M4 20h16" stroke="#1F2937" stroke-width="1.8" stroke-linecap="round"/>
+</svg>
+"""
+
+_FLIP_SVG = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M7 8h9l-2.2-2.2M17 16H8l2.2 2.2" fill="none" stroke="#1F2937" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+"""
+
+_RESET_SVG = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M12 6a6 6 0 1 1-5.2 3" fill="none" stroke="#1F2937" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M7 4v5h5" fill="none" stroke="#1F2937" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+"""
+
+
+def _svg_icon(markup: str, size: int = 22) -> QIcon:
+    renderer = QSvgRenderer(QByteArray(markup.encode("utf-8")))
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    renderer.render(painter)
+    painter.end()
+    return QIcon(pixmap)
+
+
+def _icon_button(markup: str, tip: str, checkable: bool = False) -> QPushButton:
+    button = QPushButton()
+    button.setIcon(_svg_icon(markup))
+    button.setIconSize(QSize(20, 20))
+    button.setFixedSize(40, 40)
+    button.setToolTip(tip)
+    button.setCheckable(checkable)
+    button.setCursor(Qt.CursorShape.PointingHandCursor)
+    button.setStyleSheet(_ICON_BUTTON_STYLE)
+    return button
 
 
 def _piece_icon(symbol: str, size: int = 40) -> QIcon:
@@ -37,16 +111,83 @@ def _piece_icon(symbol: str, size: int = 40) -> QIcon:
     return QIcon(pixmap)
 
 
-class _LineButton(QPushButton):
-    def __init__(self) -> None:
+class _PieceButton(QPushButton):
+    dragged = Signal(str)
+
+    def __init__(self, symbol: str) -> None:
         super().__init__()
+        self.symbol = symbol
+        self._press: Optional[QPoint] = None
         self.setCheckable(True)
-        self.setMinimumHeight(52)
+        self.setFixedSize(44, 44)
+        self.setIcon(_piece_icon(symbol))
+        self.setIconSize(QSize(32, 32))
+        self.setToolTip(_PIECE_NAMES[symbol])
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setStyleSheet(
-            "QPushButton { text-align: left; padding: 8px 10px; font-family: Consolas, monospace; }"
-            "QPushButton:checked { border-color: #5B8C3A; background: rgba(91, 140, 58, 0.15); }"
+        self.setStyleSheet(_ICON_BUTTON_STYLE)
+
+    def mousePressEvent(self, event) -> None:
+        self._press = event.position().toPoint()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._press is None or not (event.buttons() & Qt.MouseButton.LeftButton):
+            super().mouseMoveEvent(event)
+            return
+        if (event.position().toPoint() - self._press).manhattanLength() < QApplication.startDragDistance():
+            return
+        self._press = None
+        self.dragged.emit(self.symbol)
+        drag = QDrag(self)
+        mime = QMimeData()
+        mime.setData(PIECE_MIME, QByteArray(self.symbol.encode("ascii")))
+        drag.setMimeData(mime)
+        drag.setPixmap(self.icon().pixmap(36, 36))
+        drag.setHotSpot(QPoint(18, 18))
+        drag.exec(Qt.DropAction.CopyAction)
+
+
+class _LineRow(QFrame):
+    jumped = Signal(list)
+
+    def __init__(self, line: dict) -> None:
+        super().__init__()
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(8)
+        badge = QLabel(str(line.get("eval", "0.00")))
+        self.badge = badge
+        badge.setFixedWidth(58)
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        badge.setStyleSheet(
+            "background: #F8FAFC; color: #111827; border: 1px solid #D1D5DB; "
+            "border-radius: 6px; font-weight: 700; padding: 4px;"
         )
+        moves = QLabel(_pv_html(line))
+        moves.setWordWrap(True)
+        moves.setTextFormat(Qt.TextFormat.RichText)
+        moves.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        moves.setOpenExternalLinks(False)
+        moves.linkActivated.connect(self._on_link)
+        self._pv = list(line.get("pv") or [])
+        layout.addWidget(badge)
+        layout.addWidget(moves, stretch=1)
+
+    def _on_link(self, href: str) -> None:
+        count = int(href)
+        self.jumped.emit(self._pv[:count])
+
+
+def _pv_html(line: dict) -> str:
+    parts: list[str] = []
+    ply = 0
+    for san_bit in str(line.get("san") or "").split():
+        if san_bit[:1].isdigit():
+            parts.append(html.escape(san_bit))
+            continue
+        ply += 1
+        parts.append(f'<a href="{ply}" style="color:#2563EB; text-decoration:none;">{html.escape(san_bit)}</a>')
+    return " ".join(parts)
 
 
 class AnalysisPanel(QWidget):
@@ -60,14 +201,17 @@ class AnalysisPanel(QWidget):
     nav_requested = Signal(str)
     piece_selected = Signal(object)
     review_requested = Signal()
+    line_jump = Signal(object)
 
     def __init__(self, manager: BoardManager, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._manager = manager
         self._updating = False
+        self._mode = "setup"
         self._selected_symbol = "P"
         self._lines: list[dict] = []
         self._selected_index = 0
+        self._line_signature: tuple = ()
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -95,18 +239,21 @@ class AnalysisPanel(QWidget):
         root.addLayout(bar)
 
     def is_setup(self) -> bool:
-        return self._setup_page.isVisible()
+        return self._mode == "setup"
 
     def show_setup(self) -> None:
+        self._mode = "setup"
         self._lines_page.hide()
         self._setup_page.show()
         self.sync_from_board()
         self._emit_piece()
+        self._refresh_selection_label()
 
     def show_lines(self) -> None:
+        self._mode = "lines"
         self._setup_page.hide()
         self._lines_page.show()
-        self._status.setText("Đang phân tích...")
+        self._status.setText("Đang phân tích... Đi quân trên bàn, hoặc bấm một nước trong hướng đi.")
         self._depth.setText("")
 
     def selected_piece(self) -> Optional[chess.Piece]:
@@ -141,28 +288,50 @@ class AnalysisPanel(QWidget):
         self._black_ooo.setChecked("q" in castle)
         self._updating = False
 
+    def set_played(self, text: str) -> None:
+        self._played.setText(text or "Chưa có nước đi.")
+
+    def clear_lines(self) -> None:
+        self._lines = []
+        self._line_signature = ()
+        self._clear_line_widgets()
+        self._status.setText("Đang phân tích...")
+        self._depth.setText("")
+
     def set_lines(self, lines: list[dict]) -> None:
         self._lines = list(lines)
-        if self._selected_index >= len(self._lines):
+        if not lines:
+            self._status.setText("Không có nước đi hợp lệ.")
+            return
+        depth = max(int(line.get("depth") or 0) for line in lines)
+        self._depth.setText(f"depth={depth} | Stockfish")
+        self._status.setText("Bấm một nước trong hướng đi để nhảy tới thế đó. Đi quân trên bàn để phân tích tiếp.")
+        signature = tuple((line.get("san"), tuple(line.get("pv") or [])) for line in lines)
+        if signature == self._line_signature:
+            for index, line in enumerate(lines):
+                item = self._line_layout.itemAt(index)
+                row = item.widget() if item is not None else None
+                if isinstance(row, _LineRow):
+                    row.badge.setText(str(line.get("eval", "0.00")))
+            return
+        self._line_signature = signature
+        if self._selected_index >= len(lines):
             self._selected_index = 0
+        self._clear_line_widgets()
+        for index, line in enumerate(lines):
+            row = _LineRow(line)
+            row.jumped.connect(self.line_jump.emit)
+            if index == self._selected_index:
+                row.setStyleSheet("QFrame { background: rgba(91, 140, 58, 0.12); border-radius: 8px; }")
+            self._line_layout.addWidget(row)
+        self._line_layout.addStretch(1)
+
+    def _clear_line_widgets(self) -> None:
         while self._line_layout.count():
             item = self._line_layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
                 widget.deleteLater()
-        if not lines:
-            self._status.setText("Chưa có nước đi.")
-            return
-        depth = max(int(line.get("depth") or 0) for line in lines)
-        self._depth.setText(f"depth={depth} | Stockfish")
-        self._status.setText("Các hướng đi")
-        for index, line in enumerate(lines):
-            button = _LineButton()
-            button.setText(f"{line.get('eval', '0.00')}    {line.get('san', '')}")
-            button.setChecked(index == self._selected_index)
-            button.clicked.connect(lambda _checked=False, i=index: self._select_line(i))
-            self._line_layout.addWidget(button)
-        self._line_layout.addStretch(1)
 
     def _build_setup(self) -> QWidget:
         page = QWidget()
@@ -191,22 +360,23 @@ class AnalysisPanel(QWidget):
             row = QHBoxLayout()
             row.setSpacing(4)
             for symbol in symbols:
-                button = QPushButton()
-                button.setCheckable(True)
-                button.setFixedSize(44, 44)
-                button.setIcon(_piece_icon(symbol))
-                button.setIconSize(QSize(32, 32))
+                button = _PieceButton(symbol)
                 button.setChecked(symbol == "P")
                 button.clicked.connect(lambda _checked=False, sym=symbol: self._choose_piece(sym))
+                button.dragged.connect(self._choose_piece)
                 self._piece_group.addButton(button)
                 row.addWidget(button)
             row.addStretch(1)
             tray_layout.addLayout(row)
-        eraser = QPushButton("Xóa quân")
-        eraser.setCheckable(True)
+        eraser = _icon_button(_ERASER_SVG, "Tẩy quân đang chọn trên bàn", checkable=True)
         eraser.clicked.connect(lambda _checked=False: self._choose_piece(""))
         self._piece_group.addButton(eraser)
-        tray_layout.addWidget(eraser)
+        self._eraser = eraser
+        tray_layout.addWidget(eraser, alignment=Qt.AlignmentFlag.AlignLeft)
+        self._selection_label = QLabel()
+        self._selection_label.setStyleSheet("font-weight: 700; padding: 2px 4px;")
+        tray_layout.addWidget(self._selection_label)
+        self._refresh_selection_label()
         layout.addWidget(tray)
 
         controls = QHBoxLayout()
@@ -215,11 +385,11 @@ class AnalysisPanel(QWidget):
         self._turn.addItem("Đen đi", "b")
         self._turn.currentIndexChanged.connect(self._apply_turn)
         controls.addWidget(self._turn, stretch=1)
-        flip = QPushButton("Xoay")
+        flip = _icon_button(_FLIP_SVG, "Xoay bàn cờ")
         flip.clicked.connect(self.flip_requested.emit)
-        start = QPushButton("Ban đầu")
+        start = _icon_button(_RESET_SVG, "Trở lại thế ban đầu")
         start.clicked.connect(self.reset_requested.emit)
-        clear = QPushButton("Xóa bàn")
+        clear = _icon_button(_TRASH_SVG, "Xóa hết quân trên bàn")
         clear.clicked.connect(self.clear_requested.emit)
         for button in (flip, start, clear):
             controls.addWidget(button)
@@ -326,6 +496,12 @@ class AnalysisPanel(QWidget):
         names = QLabel("White — Black")
         names.setStyleSheet("font-weight: 700;")
         layout.addWidget(names)
+        layout.addWidget(QLabel("Nước đã đi"))
+        self._played = QLabel("Chưa có nước đi.")
+        self._played.setWordWrap(True)
+        self._played.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._played.setStyleSheet("font-family: Consolas, monospace; padding: 6px;")
+        layout.addWidget(self._played)
         self._add_nav(layout)
         return page
 
@@ -340,7 +516,13 @@ class AnalysisPanel(QWidget):
 
     def _choose_piece(self, symbol: str) -> None:
         self._selected_symbol = symbol
+        for button in self._piece_group.buttons():
+            button.setChecked(getattr(button, "symbol", "") == symbol)
+        self._refresh_selection_label()
         self._emit_piece()
+
+    def _refresh_selection_label(self) -> None:
+        self._selection_label.setText(f"Đang chọn: {_PIECE_NAMES.get(self._selected_symbol, '')}")
 
     def _emit_piece(self) -> None:
         self.piece_selected.emit(self.selected_piece())

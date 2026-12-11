@@ -20,3 +20,6 @@ Chỉ thêm mục mới ở cuối file. Cách viết nằm ở [[Cách ghi]]. T
 - Quyết định: [[elo-duoi-1320]] — Stockfish không đánh dưới 1320, app tự xin nhiều nước rồi chọn nước yếu hơn
 - Tính năng / phan-tich: dựng thế cờ, rồi hiện 3 hướng đi của Stockfish
 - Quyết định: [[phan-tich-suc-manh]] — phân tích không dùng mức Elo của ván đấu
+
+## 12/12/2026
+- Tính năng / phan-tich: khay quân hiện quân đang chọn và kéo được xuống bàn; lúc phân tích đi được quân, bấm một nước trong line thì bàn nhảy tới thế đó và ghi lại nước đã đi
