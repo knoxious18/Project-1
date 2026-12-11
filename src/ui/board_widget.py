@@ -41,6 +41,8 @@ class BoardWidget(QWidget):
         self._right_drag_start: Optional[int] = None
         self._right_drag_current: Optional[int] = None
         self._allowed_colors: Optional[set[chess.Color]] = None
+        self._editor = False
+        self._editor_piece: Optional[chess.Piece] = None
 
         self._theme: BoardTheme = BOARD_THEMES["classic_green"]
         self._piece_style: str = ""
@@ -107,6 +109,13 @@ class BoardWidget(QWidget):
 
     def is_flipped(self) -> bool:
         return self._flipped
+
+    def set_editor(self, enabled: bool, piece: Optional[chess.Piece] = None) -> None:
+        self._editor = enabled
+        self._editor_piece = piece
+        if enabled:
+            self.clear_selection()
+        self.update()
 
     def set_allowed_colors(self, colors: Optional[set[chess.Color]]) -> None:
         """Restricts which side(s) the user can move (None = any, set() = locked)."""
@@ -387,7 +396,26 @@ class BoardWidget(QWidget):
                 self.ARROW_PREVIEW_COLOR,
             )
 
+    def _editor_click(self, pos: QPointF, erase: bool) -> None:
+        square = self._pos_to_square(pos)
+        if square is None:
+            return
+        piece = None if erase else self._editor_piece
+        existing = self._manager.get_piece_at(square)
+        if piece is None or existing == piece:
+            self._manager.clear_square(square)
+        else:
+            self._manager.place_piece(square, piece)
+        self.board_changed.emit()
+
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        if self._editor:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self._editor_click(event.position(), erase=False)
+            elif event.button() == Qt.MouseButton.RightButton:
+                self._editor_click(event.position(), erase=True)
+            return
+
         if event.button() == Qt.MouseButton.RightButton:
             if self._dragging_square is not None:
                 self.clear_selection()
@@ -438,6 +466,8 @@ class BoardWidget(QWidget):
             self.clear_selection()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._editor:
+            return
         if self._right_drag_start is not None:
             self._right_drag_current = self._pos_to_square(event.position())
             self.update()
@@ -446,6 +476,8 @@ class BoardWidget(QWidget):
             self.update()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if self._editor:
+            return
         if event.button() == Qt.MouseButton.RightButton and self._right_drag_start is not None:
             start_sq = self._right_drag_start
             end_sq = self._pos_to_square(event.position())

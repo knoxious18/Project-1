@@ -88,6 +88,47 @@ class BoardManager:
         self._initial_fen = new_board.fen()
         self._history.clear()
 
+    def place_piece(self, square: int, piece: chess.Piece) -> None:
+        self._board.set_piece_at(square, piece)
+        self._history.clear()
+        self._initial_fen = self._board.fen()
+
+    def clear_square(self, square: int) -> None:
+        self._board.remove_piece_at(square)
+        self._history.clear()
+        self._initial_fen = self._board.fen()
+
+    def clear_pieces(self) -> None:
+        turn = self._board.turn
+        self._board = chess.Board.empty()
+        self._board.turn = turn
+        self._history.clear()
+        self._initial_fen = self._board.fen()
+
+    def set_turn(self, color: chess.Color) -> None:
+        self._board.turn = color
+        self._initial_fen = self._board.fen()
+
+    def set_castling_rights(
+        self,
+        white_kingside: bool,
+        white_queenside: bool,
+        black_kingside: bool,
+        black_queenside: bool,
+    ) -> None:
+        rights = chess.BB_EMPTY
+        if white_kingside:
+            rights |= chess.BB_H1
+        if white_queenside:
+            rights |= chess.BB_A1
+        if black_kingside:
+            rights |= chess.BB_H8
+        if black_queenside:
+            rights |= chess.BB_A8
+        self._board.castling_rights = rights
+        self._history.clear()
+        self._initial_fen = self._board.fen()
+
     def export_pgn(
         self,
         white: str = "White",

@@ -18,6 +18,7 @@ class _EngineWorker(QObject):
     """Worker living inside a dedicated QThread."""
 
     move_ready = Signal(str, int)
+    lines_updated = Signal(object, int)
     engine_error = Signal(str)
     thinking_changed = Signal(bool)
 
@@ -92,6 +93,24 @@ class _EngineWorker(QObject):
                 multipv=multipv,
             )
 
+    @Slot(str, int, int, int)
+    def run_analysis(self, fen: str, depth: int, multipv: int, request_id: int) -> None:
+        self.thinking_changed.emit(True)
+        try:
+            board = chess.Board(fen)
+
+            def publish(lines: list) -> None:
+                self.lines_updated.emit(lines, request_id)
+
+            self._manager.analyze_lines(board, depth=depth, multipv=multipv, on_update=publish)
+        except FileNotFoundError as exc:
+            self.engine_error.emit(str(exc))
+        except Exception as exc:
+            logger.exception("Analysis failed")
+            self.engine_error.emit(f"Lỗi phân tích Stockfish: {exc}")
+        finally:
+            self.thinking_changed.emit(False)
+
     @Slot()
     def shutdown(self) -> None:
         self._manager.stop()
@@ -101,9 +120,11 @@ class EngineService(QObject):
     """UI-facing controller owning the EngineManager and its QThread."""
 
     move_ready = Signal(str, int)
+    lines_updated = Signal(object, int)
     engine_error = Signal(str)
     thinking_changed = Signal(bool)
     _search_requested = Signal(str, int, object, object, int, int, int, int)
+    _analysis_requested = Signal(str, int, int, int)
     _shutdown_requested = Signal()
 
     def __init__(self, manager: EngineManager, parent: Optional[QObject] = None) -> None:
@@ -114,8 +135,10 @@ class EngineService(QObject):
         self._worker.moveToThread(self._thread)
 
         self._search_requested.connect(self._worker.run_search)
+        self._analysis_requested.connect(self._worker.run_analysis)
         self._shutdown_requested.connect(self._worker.shutdown)
         self._worker.move_ready.connect(self.move_ready)
+        self._worker.lines_updated.connect(self.lines_updated)
         self._worker.engine_error.connect(self.engine_error)
         self._worker.thinking_changed.connect(self.thinking_changed)
 
@@ -147,6 +170,9 @@ class EngineService(QObject):
             multipv,
             request_id,
         )
+
+    def request_analysis(self, fen: str, request_id: int, depth: int = 18, multipv: int = 3) -> None:
+        self._analysis_requested.emit(fen, depth, multipv, request_id)
 
     def cancel_search(self) -> None:
         """Cancels any ongoing engine search immediately."""
