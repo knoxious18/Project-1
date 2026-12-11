@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.core import AppSettings, BoardManager, load_settings, save_settings
-from src.engine import DIFFICULTY_PRESETS, EngineManager, EngineService
+from src.engine import DEFAULT_DIFFICULTY_LEVEL, DIFFICULTY_PRESETS, EngineManager, EngineService
 from src.ui.ai_setup_dialog import AiSetupDialog
 from src.ui.board_widget import BoardWidget
 from src.ui.intro_widget import IntroWidget
@@ -74,7 +74,7 @@ class MainWindow(QMainWindow):
         self._settings = load_settings()
         self._game_mode: str = "human"
         self._human_color: chess.Color = chess.WHITE
-        self._ai_difficulty: int = 4
+        self._ai_difficulty: int = DEFAULT_DIFFICULTY_LEVEL
         self._ai_request_id: int = 0
 
         engine_mgr = EngineManager(

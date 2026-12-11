@@ -7,12 +7,18 @@ import os
 import subprocess
 import sys
 import threading
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, Protocol
 
 import chess
 import chess.engine
+
+from .difficulty import (
+    DEFAULT_DIFFICULTY_LEVEL,
+    DifficultyPreset,
+    RatedPlayStyle,
+    preset_for_level,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -30,31 +36,6 @@ def default_thread_count() -> int:
     """Returns a safe default CPU thread count for Stockfish."""
     cpus = os.cpu_count() or 2
     return max(1, min(4, cpus // 2))
-
-
-@dataclass(frozen=True)
-class DifficultyPreset:
-    """Configuration for one of the 8 AI difficulty levels."""
-
-    level: int
-    name_vi: str
-    skill_level: int
-    elo_ratio: float
-    limit_strength: bool
-    movetime_ms: int
-    depth: Optional[int]
-
-
-DIFFICULTY_PRESETS: dict[int, DifficultyPreset] = {
-    1: DifficultyPreset(1, "Mức 1 — Mới tập", skill_level=0, elo_ratio=0.00, limit_strength=True, movetime_ms=150, depth=2),
-    2: DifficultyPreset(2, "Mức 2 — Cơ bản", skill_level=3, elo_ratio=0.14, limit_strength=True, movetime_ms=200, depth=4),
-    3: DifficultyPreset(3, "Mức 3 — Nghiệp dư", skill_level=6, elo_ratio=0.28, limit_strength=True, movetime_ms=300, depth=6),
-    4: DifficultyPreset(4, "Mức 4 — Trung bình", skill_level=9, elo_ratio=0.45, limit_strength=True, movetime_ms=450, depth=8),
-    5: DifficultyPreset(5, "Mức 5 — Khá", skill_level=12, elo_ratio=0.62, limit_strength=True, movetime_ms=650, depth=10),
-    6: DifficultyPreset(6, "Mức 6 — Mạnh", skill_level=15, elo_ratio=0.80, limit_strength=True, movetime_ms=900, depth=13),
-    7: DifficultyPreset(7, "Mức 7 — Cao thủ", skill_level=18, elo_ratio=0.94, limit_strength=True, movetime_ms=1200, depth=16),
-    8: DifficultyPreset(8, "Mức 8 — Tối đa", skill_level=20, elo_ratio=1.00, limit_strength=False, movetime_ms=1500, depth=None),
-}
 
 
 class PlayStyle(Protocol):
@@ -103,7 +84,7 @@ class EngineManager:
         self._raw_path = engine_path
         self._threads = threads if threads > 0 else default_thread_count()
         self._hash_mb = max(16, min(1024, hash_mb))
-        self._play_style: PlayStyle = play_style or StandardPlayStyle()
+        self._play_style: PlayStyle = play_style or RatedPlayStyle()
         self._engine_factory = engine_factory or self._default_popen_uci
         self._engine: Any = None
         self._lock = threading.Lock()
@@ -190,20 +171,26 @@ class EngineManager:
         return 1320, 3190
 
     def map_difficulty_to_options(self, level: int) -> tuple[DifficultyPreset, dict[str, Any]]:
-        """Maps difficulty level 1..8 into UCI options using live engine bounds."""
-        clamped = max(1, min(8, level))
-        preset = DIFFICULTY_PRESETS[clamped]
+        preset = preset_for_level(level)
         elo_min, elo_max = self.get_elo_bounds()
-        target_elo = round(elo_min + (elo_max - elo_min) * preset.elo_ratio)
-        target_elo = max(elo_min, min(elo_max, target_elo))
+        available = None if self._engine is None else self._engine.options
+
+        def allows(name: str) -> bool:
+            return available is None or name in available
 
         uci_opts: dict[str, Any] = {}
-        if self._engine is None or "Skill Level" in self._engine.options:
-            uci_opts["Skill Level"] = preset.skill_level
-        if self._engine is None or "UCI_LimitStrength" in self._engine.options:
-            uci_opts["UCI_LimitStrength"] = preset.limit_strength
-        if preset.limit_strength and (self._engine is None or "UCI_Elo" in self._engine.options):
-            uci_opts["UCI_Elo"] = target_elo
+        if preset.limit_strength:
+            target = preset.uci_elo if preset.uci_elo is not None else preset.elo
+            target = max(elo_min, min(elo_max, target))
+            if allows("UCI_LimitStrength"):
+                uci_opts["UCI_LimitStrength"] = True
+            if allows("UCI_Elo"):
+                uci_opts["UCI_Elo"] = target
+        else:
+            if allows("UCI_LimitStrength"):
+                uci_opts["UCI_LimitStrength"] = False
+            if allows("Skill Level"):
+                uci_opts["Skill Level"] = 20
         return preset, uci_opts
 
     def cancel_search(self) -> None:
@@ -220,12 +207,12 @@ class EngineManager:
     def choose_move(
         self,
         board: chess.Board,
-        difficulty_level: int = 4,
+        difficulty_level: int = DEFAULT_DIFFICULTY_LEVEL,
         wtime_ms: Optional[int] = None,
         btime_ms: Optional[int] = None,
         winc_ms: int = 0,
         binc_ms: int = 0,
-        multipv: int = 1,
+        multipv: int = 0,
     ) -> Optional[chess.Move]:
         """Runs a cancellable UCI search and returns the chosen move (or None if cancelled)."""
         if self._engine is None:
@@ -236,8 +223,11 @@ class EngineManager:
         if uci_opts:
             self._engine.configure(uci_opts)
 
+        search_multipv = multipv if multipv > 0 else preset.multipv
+        limit_kwargs: dict[str, Any] = {}
+        if preset.depth is not None:
+            limit_kwargs["depth"] = preset.depth
         if wtime_ms is not None and btime_ms is not None:
-            # Cap remaining time slightly below actual clock to avoid flagging
             safe_w = max(50, wtime_ms - 50) / 1000.0
             safe_b = max(50, btime_ms - 50) / 1000.0
             limit = chess.engine.Limit(
@@ -245,16 +235,16 @@ class EngineManager:
                 black_clock=safe_b,
                 white_inc=winc_ms / 1000.0,
                 black_inc=binc_ms / 1000.0,
-                depth=preset.depth,
+                **limit_kwargs,
             )
         else:
             limit = chess.engine.Limit(
                 time=preset.movetime_ms / 1000.0,
-                depth=preset.depth,
+                **limit_kwargs,
             )
 
-        logger.debug("Searching move: level=%d multipv=%d limit=%s", difficulty_level, multipv, limit)
-        analysis = self._engine.analysis(board, limit, multipv=multipv)
+        logger.debug("Searching move: level=%d multipv=%d limit=%s", difficulty_level, search_multipv, limit)
+        analysis = self._engine.analysis(board, limit, multipv=search_multipv)
         with self._lock:
             self._active_analysis = analysis
 
@@ -268,6 +258,7 @@ class EngineManager:
             logger.debug("Search result discarded due to cancellation.")
             return None
 
-        raw_info = analysis.info
-        candidates = raw_info if isinstance(raw_info, list) else [raw_info]
+        candidates = [info for info in analysis.multipv if info.get("pv")]
+        if not candidates and analysis.info.get("pv"):
+            candidates = [analysis.info]
         return self._play_style.select_move(board, candidates, difficulty_level)

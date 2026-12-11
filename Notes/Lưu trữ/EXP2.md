@@ -64,6 +64,7 @@ Khác với một số nền tảng chỉ hiển thị mũi tên sau khi ngườ
 ## 6. Màn hình Intro và điều hướng chế độ chơi (`QStackedWidget`)
 
 - **Cấu trúc điều hướng (`src/ui/main_window.py`):** `MainWindow` sử dụng `QStackedWidget` làm widget trung tâm gồm hai trang:
-  - Trang `0`: `IntroWidget` (`src/ui/intro_widget.py`) hiển thị khi khởi động, cung cấp ba lựa chọn chế độ (*Play with Human*, *Play with AI*, *Analysis*) và nút mở hộp thoại *Cài đặt (⚙)*.
+  - Trang `0`: `IntroWidget` (`src/ui/intro_widget.py`) hiển thị khi khởi động, thiết kế tối giản theo bảng màu Light/Dark với ba thẻ `ModeCard(QPushButton)` xếp ngang (*Play with Human*, *Play with AI*, *Analysis*), biểu tượng SVG nội tuyến, bóng đổ `QGraphicsDropShadowEffect` và nút cài đặt tròn `40×40`.
   - Trang `1`: Giao diện bàn cờ và bảng điều khiển, bổ sung nút **← Trang chủ** để quay lại màn hình Intro khi cần.
-- Chọn *Play with Human* chuyển trực tiếp sang trang bàn cờ; *Play with AI* và *Analysis* hiện giữ vai trò điểm chờ cho các mốc phát triển tiếp theo.
+- **Xử lý lỗi lưu viền `:focus` sau khi nhấp chuột:** Khi dùng `StrongFocus`, thao tác nhấp chuột cấp focus cho nút khiến viền `:focus` màu xanh lá còn lưu lại sau khi quay về màn hình Intro. Đã khắc phục bằng `Qt.FocusPolicy.TabFocus` (chỉ nhận focus khi điều hướng bàn phím `Tab`) kết hợp `clearFocus()` trong `mouseReleaseEvent` và `showEvent`.
+- **Chế độ Sáng / Tối (Light & Dark Mode):** Bổ sung trường `ui_mode` (`"light"` / `"dark"`) trong `AppSettings` (`src/core/settings.py`) và danh sách chọn trong `SettingsDialog`, áp dụng đồng bộ cho cả `IntroWidget` và `MainWindow`.

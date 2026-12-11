@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.engine import DIFFICULTY_PRESETS
+from src.engine import DEFAULT_DIFFICULTY_LEVEL, DIFFICULTY_PRESETS
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ class AiSetupDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Thiết lập ván đấu với AI")
         self.setModal(True)
-        self.setMinimumWidth(360)
+        self.setMinimumWidth(420)
 
         layout = QVBoxLayout(self)
         form = QFormLayout()
@@ -49,7 +49,10 @@ class AiSetupDialog(QDialog):
         self._difficulty_combo = QComboBox()
         for level, preset in DIFFICULTY_PRESETS.items():
             self._difficulty_combo.addItem(preset.name_vi, level)
-        self._difficulty_combo.setCurrentIndex(3)  # Default: Level 4
+        self._difficulty_combo.setMaxVisibleItems(14)
+        default_index = self._difficulty_combo.findData(DEFAULT_DIFFICULTY_LEVEL)
+        if default_index >= 0:
+            self._difficulty_combo.setCurrentIndex(default_index)
         form.addRow("Độ khó:", self._difficulty_combo)
 
         layout.addLayout(form)

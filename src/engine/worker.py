@@ -134,7 +134,7 @@ class EngineService(QObject):
         btime_ms: Optional[int] = None,
         winc_ms: int = 0,
         binc_ms: int = 0,
-        multipv: int = 1,
+        multipv: int = 0,
     ) -> None:
         """Queues a non-blocking AI move search on the worker thread."""
         self._search_requested.emit(

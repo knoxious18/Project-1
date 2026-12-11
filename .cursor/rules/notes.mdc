@@ -1,0 +1,18 @@
+---
+description: Cách ghi tiến trình vào folder Notes của RealChess
+alwaysApply: true
+---
+
+# Ghi chú RealChess
+
+Làm theo `Notes/Cách ghi.md`.
+
+Khi người dùng yêu cầu ghi tiến trình, và cả khi vừa làm xong một cách giải không hiển nhiên (engine hoặc thư viện không làm sẵn, phải tự nghĩ cơ chế, công thức, hoặc mẹo), ghi ngay:
+
+- Một mục ngày ở cuối `Notes/Nhật ký.md`. Một việc một dòng.
+- Đúng file trong `Notes/Tính năng/` (trạng thái, đã chốt, còn lại).
+- Một file trong `Notes/Quyết định/` nếu đó là lựa chọn khó hoặc cơ chế đáng giữ. Viết vì sao, cách làm, và file code.
+
+Không tick trạng thái trong `Notes/Ý tưởng.md`. Không tạo file EXP mới. Không sửa `Notes/Lưu trữ/` và `Notes/Tham khảo/`.
+
+Không tự ghi khi người dùng chỉ đang hỏi, chưa bảo làm. Sửa chữ, đổi màu, nối một nút, hoặc chỉnh nhỏ thì không mở file quyết định mới.

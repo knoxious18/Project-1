@@ -1,0 +1,20 @@
+# Nhật ký
+
+Chỉ thêm mục mới ở cuối file. Cách viết nằm ở [[Cách ghi]]. Trạng thái từng tính năng nằm trong `Tính năng/`.
+
+## 25/11/2026
+- Tính năng / ban-co: bàn cờ, luật, lưu nước đi, nhập xuất PGN và FEN
+- Tính năng / giao-dien: nước đi hợp lệ, mũi tên, highlight ô, đổi màu bàn, chọn tốc độ animation
+- Checklist cũ còn để trống mục đổi kiểu quân. Đối chiếu code ngày 11/12/2026 thì kiểu quân đã có, ghi ở mục giao diện bên dưới
+
+## 28/11/2026
+- Tính năng / giao-dien: giữ quân rồi bấm chuột phải thì thả quân về ô cũ
+- Tính năng / giao-dien: cửa sổ intro, sáng/tối
+- Checklist cũ còn để trống mục chơi với AI. Phần chọn màu và độ khó đã có trong code, ghi ngày 11/12/2026
+
+## 11/12/2026
+- Đối chiếu code với checklist cũ: kiểu quân (cổ điển, tối giản, ấm áp) và ván AI (chọn quân, 8 mức, tìm nước trên luồng nền) đã có
+- Quyết định: [[kien-truc]] — từ giờ xếp theo layered dọc (theo tính năng), luật cờ và chỗ lưu dữ liệu dùng chung
+- Sắp lại Notes theo [[Cách ghi]]. Bản EXP và checklist cũ chuyển vào `Lưu trữ/`
+- Tính năng / choi-ai: 25 mức Elo theo mốc Chess.com, từ Beginner 250 đến Maximum 3200
+- Quyết định: [[elo-duoi-1320]] — Stockfish không đánh dưới 1320, app tự xin nhiều nước rồi chọn nước yếu hơn

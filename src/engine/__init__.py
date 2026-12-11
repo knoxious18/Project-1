@@ -1,8 +1,12 @@
 """UCI chess engine integration and background worker."""
 
-from .engine_manager import (
+from .difficulty import (
+    DEFAULT_DIFFICULTY_LEVEL,
     DIFFICULTY_PRESETS,
     DifficultyPreset,
+    RatedPlayStyle,
+)
+from .engine_manager import (
     EngineManager,
     PlayStyle,
     StandardPlayStyle,
@@ -12,11 +16,13 @@ from .engine_manager import (
 from .worker import EngineService
 
 __all__ = [
+    "DEFAULT_DIFFICULTY_LEVEL",
     "DIFFICULTY_PRESETS",
     "DifficultyPreset",
     "EngineManager",
     "EngineService",
     "PlayStyle",
+    "RatedPlayStyle",
     "StandardPlayStyle",
     "default_thread_count",
     "resource_path",

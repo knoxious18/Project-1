@@ -24,7 +24,7 @@ Mong muốn: phần mềm cài trên máy (file .exe?), không làm web app đ�
 #### Offline local 
 - [ ] Như chơi với AI nhưng mà thay AI bằng người
 - [ ] *Phát triển chơi qua mạng LAN, mục đích là 2 máy tiện thao tác hơn (dùng trong thi đấu, tính giờ và tắt gợi ý, tắt đi lại*)
-#### Online
+#### *Online*
 - [ ] *Yêu cầu phải tạo tài khoản (sử dụng cơ sở dữ liệu). Dùng SSMS?*
 - [ ] Chơi như thi đấu
 - [ ] *Hệ thống ghép trận / tính elo* (Yêu cầu số lượng người chơi phải lớn)
