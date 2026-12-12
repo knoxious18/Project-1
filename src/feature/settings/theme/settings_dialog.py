@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from src.core import AppSettings
-from src.ui.themes import ANIMATION_SPEEDS, BOARD_THEMES, PIECE_STYLES, UI_MODES
+from src.chess.themes import ANIMATION_SPEEDS, BOARD_THEMES, PIECE_STYLES, UI_MODES
+from src.data import AppSettings
 
 
 class SettingsDialog(QDialog):

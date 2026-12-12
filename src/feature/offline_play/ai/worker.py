@@ -9,7 +9,7 @@ import chess
 import chess.engine
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
-from src.engine.engine_manager import EngineManager
+from src.feature.offline_play.ai.engine_manager import EngineManager
 
 logger = logging.getLogger(__name__)
 

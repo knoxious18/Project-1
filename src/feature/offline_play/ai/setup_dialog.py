@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.engine import DEFAULT_DIFFICULTY_LEVEL, DIFFICULTY_PRESETS
+from src.feature.offline_play.ai.difficulty import DEFAULT_DIFFICULTY_LEVEL, DIFFICULTY_PRESETS
 
 
 @dataclass(frozen=True)

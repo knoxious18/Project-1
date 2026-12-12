@@ -1,6 +1,6 @@
 import chess
 
-from src.engine.analysis_game import AnalysisGame
+from src.feature.analysis.game import AnalysisGame
 
 
 def _texts(game: AnalysisGame) -> list[str]:

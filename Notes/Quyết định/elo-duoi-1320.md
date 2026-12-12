@@ -23,7 +23,7 @@ Ba cách đánh, không trộn vào nhau:
 - **Maximum — 3200:** tắt giới hạn sức mạnh, `Skill Level` 20. Nhãn ghi 3200. Trần option `UCI_Elo` của bản engine này là 3190, còn mức này mạnh hơn trần vì không bị chặn Elo.
 - **250 đến 1300:** không gửi Elo. Stockfish từ chối mọi số dưới 1320.
 
-Code: `src/engine/difficulty.py`. Mặc định khi mở hộp thoại là Intermediate — 1000.
+Code: `src/feature/offline_play/ai/difficulty.py`. Mặc định khi mở hộp thoại là Intermediate — 1000.
 
 ## Vì sao không có Elo dưới 1320
 

@@ -4,7 +4,7 @@ Trạng thái: đã chơi được
 
 Người dùng làm được: từ intro mở Phân tích. Lúc dựng thế cờ, mặc định là bàn tay để kéo quân có sẵn; bấm một quân trong khay thì mới đặt quân đó, bấm ra chỗ khác hoặc kéo thả xong thì về bàn tay. Chọn lượt đi và quyền nhập thành. Gõ FEN hợp lệ thì bàn đổi ngay. Nút tải gửi thế đó cho engine. Trong lúc phân tích chỉnh được thời gian tối đa, số hướng đi và số luồng. Mỗi hướng đi là một dòng, đủ số dòng đã chọn, mũi tên bên phải mở đầy đủ. Ô điểm âm nền đen. Bấm một nước trong hướng đi thì nước đó vào ván. Bấm một nước trong bảng thì bàn về đúng thế đó. Bảng nước giữ nguyên khi lùi; đi hướng khác thì thành nhánh mới. Chuột phải trên một nước để bình luận, xóa, hoặc đưa lên dòng chính. Mũi tên nhỏ đi một nước, mũi tên lớn về đầu hoặc tới cuối dòng chính.
 
-Code hiện tại: `src/ui/analysis_panel.py`, `src/engine/analysis_game.py`, `src/engine/lines.py`, `src/engine/engine_manager.py`, `src/ui/board_widget.py`
+Code hiện tại: `src/feature/analysis/panel.py`, `src/feature/analysis/game.py`, `src/feature/analysis/session.py`, `src/feature/offline_play/ai/lines.py`, `src/feature/offline_play/ai/engine_manager.py`, `src/chess/board_widget.py`
 
 Đã chốt:
 - Dùng cùng file Stockfish với [[choi-ai]], nhưng phân tích ở sức mạnh đầy đủ, xem [[phan-tich-suc-manh]]

@@ -28,21 +28,22 @@ Sơ đồ mẫu chỉ có nhánh login là đủ controller, model, service, rep
 
 ## Việc với code đang chạy
 
-Không viết lại luật, không viết lại cách gọi Stockfish. Lần làm tính năng tiếp theo thì chuyển file sang cây mới, thay vì dồn thêm vào `MainWindow`.
+Đã chuyển hết code đang có, kể cả ván người, chơi với AI và phân tích. Không viết lại luật, không viết lại cách gọi Stockfish. `MainWindow` chỉ còn cửa sổ, intro, và việc chuyển màn. Ván người và ván AI nằm ở `feature/offline_play/session.py`. Phân tích nằm ở `feature/analysis/session.py`.
 
-Cây đích:
+Không tạo `offline_play/human/`: hai chế độ dùng chung một bàn và một cột bên, chỉ khác ai được đi. Không tạo `settings/ai/`: đường dẫn engine vẫn là một trường trong `settings.json`, chọn khi app không tìm thấy file. Không tạo `multiplayer/` khi chưa có code.
+
+Cây hiện tại:
 
 ```text
 src/
-  chess/                 # BoardManager và trạng thái ván
-  data/                  # đọc ghi settings, sau này ván và khai cuộc
+  app/                   # MainWindow và intro
+  chess/                 # BoardManager, bàn vẽ, phong cấp, màu quân
+  data/                  # đọc ghi settings.json
   feature/
     offline_play/
-      human/
-      ai/                # controller + service
+      session.py         # ván người và ván AI
+      ai/                # Stockfish, luồng nền, hộp chọn mức
     settings/
-      theme/
-      ai/                # đường dẫn engine, threads, hash
-    analysis/
-    multiplayer/
+      theme/             # hộp cài giao diện
+    analysis/            # dựng thế, hướng đi, cây nước
 ```

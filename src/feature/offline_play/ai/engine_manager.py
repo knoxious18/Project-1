@@ -25,12 +25,20 @@ from .difficulty import (
 logger = logging.getLogger(__name__)
 
 
+def _project_root() -> Path:
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "main.py").is_file():
+            return parent
+    return here.parents[4]
+
+
 def resource_path(relative_path: str) -> Path:
     """Resolves a path relative to the PyInstaller bundle or project root."""
     candidate = Path(relative_path)
     if candidate.is_absolute():
         return candidate
-    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+    base = Path(getattr(sys, "_MEIPASS", _project_root()))
     return base / candidate
 
 

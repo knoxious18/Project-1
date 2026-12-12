@@ -4,7 +4,7 @@ Trạng thái: đã chơi được
 
 Người dùng làm được: đi quân bằng click hoặc kéo thả, thấy nước hợp lệ, phong cấp, đi lại, xoay bàn, nạp và chép FEN, nhập xuất PGN. Hai người chơi trên cùng một máy.
 
-Code hiện tại: `src/core/board_manager.py`, `src/ui/board_widget.py`, `src/ui/promotion_dialog.py`, `src/ui/main_window.py`
+Code hiện tại: `src/chess/board_manager.py`, `src/chess/board_widget.py`, `src/chess/promotion_dialog.py`, `src/feature/offline_play/session.py`
 
 Đã chốt:
 - Luật nằm trong `BoardManager`, giao diện không tự sửa bàn cờ

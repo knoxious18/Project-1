@@ -1,8 +1,14 @@
 import chess
 from chess.engine import Cp, Mate, PovScore
 
-from src.core import BoardManager
-from src.engine.lines import format_played, format_pv, format_white_eval, lines_from_infos, position_is_analyzable
+from src.chess import BoardManager
+from src.feature.offline_play.ai.lines import (
+    format_played,
+    format_pv,
+    format_white_eval,
+    lines_from_infos,
+    position_is_analyzable,
+)
 
 
 def test_editor_places_a_piece_and_can_clear_the_board() -> None:

@@ -11,9 +11,10 @@ from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QFont, QMouseEven
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from src.core import AppSettings, BoardManager
-from src.ui.promotion_dialog import PromotionDialog
-from src.ui.themes import ANIMATION_SPEEDS, BOARD_THEMES, BoardTheme, build_piece_svg
+from src.chess.board_manager import BoardManager
+from src.chess.promotion_dialog import PromotionDialog
+from src.chess.themes import ANIMATION_SPEEDS, BOARD_THEMES, BoardTheme, build_piece_svg
+from src.data.settings import AppSettings
 
 PIECE_MIME = "application/x-realchess-piece"
 
