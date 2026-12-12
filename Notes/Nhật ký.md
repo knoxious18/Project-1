@@ -30,3 +30,4 @@ Chỉ thêm mục mới ở cuối file. Cách viết nằm ở [[Cách ghi]]. T
 - Tính năng / phan-tich: đủ các hướng đi không cuộn; điểm âm tô ô đen; bỏ mục xóa đánh giá
 - Tính năng / phan-tich: FEN hợp lệ cập nhật bàn ngay; bỏ điểm ghi từ hướng đi
 - Quyết định: [[phan-tich-thao-tac]] — bàn tay, cây nước, và các lỗi giao diện khi làm phân tích
+- Quyết định: [[kien-truc]] — chuyển ván người, chơi AI, phân tích và phần dùng chung sang cùng một cây dọc

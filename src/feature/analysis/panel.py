@@ -29,11 +29,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.engine.analysis_game import MoveListRow, MoveView
-
-from src.core import BoardManager
-from src.ui.board_widget import PIECE_MIME
-from src.ui.themes import build_piece_svg
+from src.chess import BoardManager
+from src.chess.board_widget import PIECE_MIME
+from src.chess.themes import build_piece_svg
+from src.feature.analysis.game import MoveListRow, MoveView
 
 _PIECE_ORDER = ("P", "N", "B", "R", "Q", "K", "p", "n", "b", "r", "q", "k")
 

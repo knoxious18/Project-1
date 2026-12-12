@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from src.core import AppSettings, load_settings, save_settings
+from src.data import AppSettings, load_settings, save_settings
 
 
 def test_settings_roundtrip_and_fallback(tmp_path: Path) -> None:

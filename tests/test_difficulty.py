@@ -3,8 +3,13 @@ import random
 import chess
 from chess.engine import Cp, PovScore
 
-from src.engine import DIFFICULTY_PRESETS, EngineManager
-from src.engine.difficulty import RatedPlayStyle, preset_for_level, weighted_pick
+from src.feature.offline_play.ai.difficulty import (
+    DIFFICULTY_PRESETS,
+    RatedPlayStyle,
+    preset_for_level,
+    weighted_pick,
+)
+from src.feature.offline_play.ai.engine_manager import EngineManager
 
 EXPECTED_ELOS = [
     250, 400, 550, 700, 850,

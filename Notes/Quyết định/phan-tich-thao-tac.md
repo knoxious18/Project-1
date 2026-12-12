@@ -30,8 +30,8 @@ Ký hiệu `!!`, `?`, `+-` và mục xóa đánh giá đã làm theo menu của 
 
 ## Chỗ trong code
 
-- `src/ui/analysis_panel.py` — khay quân, FEN, hướng đi, bảng nước, mũi tên
-- `src/ui/board_widget.py` — bàn tay khi sửa thế, kéo quân từ khay
-- `src/ui/main_window.py` — nối bàn với cây nước và với engine
-- `src/engine/analysis_game.py` — cây nước
-- `src/engine/engine_manager.py` — thời gian, số line, số luồng của lần phân tích
+- `src/feature/analysis/panel.py` — khay quân, FEN, hướng đi, bảng nước, mũi tên
+- `src/chess/board_widget.py` — bàn tay khi sửa thế, kéo quân từ khay
+- `src/feature/analysis/session.py` — nối bàn với cây nước và với engine
+- `src/feature/analysis/game.py` — cây nước
+- `src/feature/offline_play/ai/engine_manager.py` — thời gian, số line, số luồng của lần phân tích

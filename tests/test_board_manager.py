@@ -3,7 +3,7 @@
 import chess
 import pytest
 
-from src.core import BoardManager
+from src.chess import BoardManager
 
 
 def test_initial_state() -> None:

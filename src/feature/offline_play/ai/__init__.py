@@ -1,5 +1,3 @@
-"""UCI chess engine integration and background worker."""
-
 from .difficulty import (
     DEFAULT_DIFFICULTY_LEVEL,
     DIFFICULTY_PRESETS,
