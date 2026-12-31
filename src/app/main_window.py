@@ -88,7 +88,7 @@ class MainWindow(QMainWindow):
         self.play.on_ai_board_changed()
 
     def leave(self) -> None:
-        self.play.cancel_search()
+        self.play.stop_game()
         self.analysis.invalidate()
         self.board.set_editor(False)
         self.home.show_home()

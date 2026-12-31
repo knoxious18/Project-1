@@ -13,6 +13,7 @@ class AnalysisSession:
     def __init__(self, host) -> None:
         self._host = host
         self._request = 0
+        self._from_play = False
         self._game = AnalysisGame(chess.STARTING_FEN)
         self.panel = AnalysisPanel(host.manager)
         self.panel.home_requested.connect(host.leave)
@@ -45,6 +46,7 @@ class AnalysisSession:
     def open_from_intro(self) -> None:
         self._host.play.cancel_search()
         self._request += 1
+        self._from_play = False
         self._host.game_mode = "analysis"
         self._host.manager.reset()
         self._game.reset(self._host.manager.get_fen())
@@ -56,6 +58,18 @@ class AnalysisSession:
         self.apply_editor()
         self._host.stack.setCurrentIndex(1)
         self._host.play.refresh()
+
+    def open_game(self, pgn: str) -> None:
+        """Opens a game that was just played, with every move already in the table."""
+        if not self._host.play.ensure_engine():
+            return
+        self._host.play.stop_game()
+        self._from_play = True
+        self._host.game_mode = "analysis"
+        self._game.load_pgn(pgn)
+        self._host.board.clear_annotations()
+        self._host.side_stack.setCurrentWidget(self.panel)
+        self._show_game()
 
     def on_board_changed(self) -> None:
         if self.panel.is_setup():
@@ -88,14 +102,18 @@ class AnalysisSession:
             return
         self._host.manager.load_fen(fen)
         self._game.reset(self._host.manager.get_fen())
+        self._show_game()
+
+    def _show_game(self) -> None:
         self._host.board.set_editor(False)
-        self._host.board.set_allowed_colors(None)
-        self._host.board.clear_selection()
         self.panel.show_lines()
         self._sync_position()
         self.start()
 
     def on_setup(self) -> None:
+        if self._from_play:
+            self._host.leave()
+            return
         self._host.play.cancel_search()
         self._request += 1
         self._host.manager.load_fen(self._game.root_fen())
@@ -108,6 +126,7 @@ class AnalysisSession:
     def on_reset(self) -> None:
         self._host.play.cancel_search()
         self._request += 1
+        self._from_play = False
         self._host.game_mode = "analysis"
         self._host.manager.reset()
         self._game.reset(self._host.manager.get_fen())
@@ -210,11 +229,10 @@ class AnalysisSession:
         )
         if not picked:
             return
-        event, site, date = self.panel.headers()
         game = self._game.game
-        game.headers["Event"] = event
-        game.headers["Site"] = site
-        game.headers["Date"] = date
+        for name, value in zip(("Event", "Site", "Date"), self.panel.headers()):
+            if not value.startswith("?"):
+                game.headers[name] = value
         with open(picked, "w", encoding="utf-8") as handle:
             handle.write(str(game))
 

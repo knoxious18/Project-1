@@ -42,7 +42,7 @@ src/
   feature/
     offline_play/
       session.py         # ván người và ván AI
-      ai/                # Stockfish, luồng nền, hộp chọn mức
+      ai/                # Stockfish, luồng nền, các mức khó
     settings/
       theme/             # hộp cài giao diện
     analysis/            # dựng thế, hướng đi, cây nước

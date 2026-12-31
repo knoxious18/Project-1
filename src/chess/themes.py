@@ -51,6 +51,11 @@ def palette(mode: str) -> dict[str, str]:
     return PALETTES["dark" if mode == "dark" else "light"]
 
 
+def faded(hex_color: str, alpha: int = 90) -> str:
+    """Makes a color see-through for a stylesheet. Qt reads #AARRGGBB, with alpha first."""
+    return f"#{alpha:02X}{hex_color.lstrip('#')}"
+
+
 def app_stylesheet(mode: str) -> str:
     p = palette(mode)
     return (
@@ -60,6 +65,7 @@ def app_stylesheet(mode: str) -> str:
         f"border: 1px solid {p['border']}; border-radius: 8px; padding: 8px 16px; "
         f"font-size: 14px; font-weight: 600; }}"
         f"QPushButton:hover {{ border-color: {p['action']}; }}"
+        f"QPushButton:disabled {{ color: {faded(p['muted'], 140)}; }}"
         f"QPlainTextEdit, QLineEdit, QComboBox, QSpinBox, QTextEdit {{ "
         f"background-color: {p['surface']}; color: {p['text']}; "
         f"border: 1px solid {p['border']}; border-radius: 8px; padding: 8px; font-size: 14px; }}"

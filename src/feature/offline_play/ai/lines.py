@@ -74,6 +74,6 @@ def position_is_analyzable(fen: str) -> Optional[str]:
     if board.is_valid():
         return None
     return (
-        "Thế cờ không phân tích được. Cần đúng một vua mỗi bên, "
+        "Thế cờ không hợp lệ. Cần đúng một vua mỗi bên, "
         "tốt không đứng ở hàng cuối, và chỉ một bên đang bị chiếu."
     )

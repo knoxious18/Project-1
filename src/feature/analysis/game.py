@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 from dataclasses import dataclass
 
 import chess
@@ -63,6 +64,16 @@ class AnalysisGame:
         self.game = chess.pgn.Game()
         self.game.setup(board)
         self.node: chess.pgn.GameNode = self.game
+        self.evals.clear()
+        self._symbols.clear()
+
+    def load_pgn(self, pgn_text: str) -> None:
+        """Takes over a played game: its moves become the main line, the cursor waits at the start."""
+        game = chess.pgn.read_game(io.StringIO(pgn_text))
+        if game is None:
+            raise ValueError("Không thể đọc dữ liệu PGN.")
+        self.game = game
+        self.node = game
         self.evals.clear()
         self._symbols.clear()
 

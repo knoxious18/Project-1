@@ -12,6 +12,8 @@ Lúc phân tích, người dùng đi được cả hai màu. Bảng nước là 
 
 Điểm chỉ nằm trên ô của từng hướng đi. Số âm, hoặc chiếu hết cho đen, thì ô đó nền đen. Không ghi điểm đó sang bảng nước.
 
+Ván vừa đánh mở thẳng ở màn phân tích, đứng ở đầu ván. Ván chưa xong thì hỏi trước, vì chuyển sang phân tích là ván đó dừng. Bấm ← từ một ván như vậy thì về trang chủ, không về màn dựng thế, vì màn dựng thế sẽ xóa hết nước.
+
 ## Vì sao
 
 Hình tham khảo gần với Chess.com: dựng thế, vài hướng đi, rồi một bảng nước ở dưới. Phần đầu làm khóa bàn sau khi tải, và mỗi hướng đi là một nút liền, nên không đi tiếp và không bấm từng nước được.
@@ -19,6 +21,10 @@ Hình tham khảo gần với Chess.com: dựng thế, vài hướng đi, rồi 
 Bảng nước nếu chỉ ghi đường đang đứng thì lùi một nước là mất các nước phía sau. Cây biến giữ được cả hai: lùi không xóa, và đi lệch thì ra nhánh mới. Thư viện đã có `GameNode.variations`, nước đầu là dòng chính, không cần tự viết cây.
 
 Mũi tên không được lấy nước từ line. Line là gợi ý. Chỉ khi bấm đúng một nước trong line thì nước đó mới vào ván.
+
+Ván đấu giữ nước trong một danh sách thẳng, phân tích giữ trong một cây. Nối hai bên bằng PGN thì không cần viết hàm đổi riêng: `BoardManager` đã xuất được PGN, `python-chess` đọc PGN ra đúng loại cây đang dùng. Kết quả và thế bắt đầu cũng đi theo.
+
+Đứng ở đầu ván vì ván thường kết thúc bằng chiếu hết. Ở thế đó engine không còn nước nào để gợi ý, mở ra sẽ thấy trống.
 
 ## Khó khăn
 

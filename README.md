@@ -2,6 +2,13 @@
 
 Phần mềm chơi và phân tích cờ vua desktop viết bằng Python. Luật cờ và file cài đặt dùng chung. Mỗi tính năng nằm trong folder riêng.
 
+## Làm được gì
+
+- Hai người chơi trên một máy, đủ luật, nhập xuất FEN và PGN.
+- Chơi với bot 25 mức, từ 250 đến 3200, có đồng hồ và đi lại.
+- Phân tích bằng Stockfish ngay trên máy: tự dựng thế cờ, hoặc mở cả ván vừa đánh.
+- Đổi màu bàn, kiểu quân, sáng tối.
+
 ## Cấu trúc dự án
 
 - `src/chess/`: luật cờ, bàn vẽ, phong cấp.
@@ -11,18 +18,29 @@ Phần mềm chơi và phân tích cờ vua desktop viết bằng Python. Luật
 - `src/feature/settings/`: hộp cài giao diện.
 - `src/app/`: cửa sổ chính và màn intro.
 - `tests/`: kiểm thử (`pytest`).
+- `Notes/`: ghi chú quá trình làm. Bắt đầu từ `Notes/Tổng quan.md`.
 
 ## Cài đặt và chạy
 
+Cần Windows và Python 3.12.
+
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python main.py
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
 ```
+
+## Stockfish
+
+Chơi với bot và phân tích cần Stockfish. File này nặng khoảng 100 MB nên không nằm trong repo. Hai người chơi với nhau thì không cần.
+
+1. Tải bản Windows tại <https://stockfishchess.org/download/> và giải nén.
+2. Đặt file `.exe` vào thư mục `stockfish/`, tên `stockfish-windows-x86-64-universal.exe`. Nếu để tên hoặc chỗ khác, app sẽ hỏi và cho chọn file ở lần đầu dùng tới.
+
+Bản đang dùng khi phát triển là Stockfish 19, giấy phép GPLv3.
 
 ## Chạy kiểm thử
 
 ```powershell
-pytest
+.\.venv\Scripts\python.exe -m pytest
 ```

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 from src.chess.themes import palette
 from src.data import save_settings
 from src.feature.offline_play.ai import DEFAULT_DIFFICULTY_LEVEL, DIFFICULTY_PRESETS
+from src.feature.offline_play.ai.lines import position_is_analyzable
 from src.feature.offline_play.ai.setup_dialog import BotSetup
 
 
@@ -65,7 +66,6 @@ class PlaySession:
         self._minutes = 0
         self._white_ms = 0
         self._black_ms = 0
-        self._flagged = False
         self._last_tick = 0.0
         self._timer = QTimer(host)
         self._timer.setInterval(200)
@@ -108,7 +108,7 @@ class PlaySession:
         settings_btn = QPushButton("⚙")
         settings_btn.setToolTip("Cài đặt giao diện")
         settings_btn.setFixedWidth(40)
-        settings_btn.setStyleSheet("font-size: 16px;")
+        settings_btn.setStyleSheet("font-size: 16px; padding: 0;")
         settings_btn.clicked.connect(host.open_settings)
         for btn in (home_btn, new_btn, self._undo_btn, flip_btn, settings_btn):
             btn.setMinimumHeight(34)
@@ -138,6 +138,11 @@ class PlaySession:
         pgn_btn.clicked.connect(self._on_pgn_dialog)
         side_panel.addWidget(pgn_btn)
 
+        self._review_btn = QPushButton("Phân tích ván này")
+        self._review_btn.setMinimumHeight(34)
+        self._review_btn.clicked.connect(self._on_review)
+        side_panel.addWidget(self._review_btn)
+
     def apply_ui_mode(self, mode: str) -> None:
         self._status_label.setStyleSheet(self._status_style())
         self._ai_indicator_label.setStyleSheet(self._thinking_style())
@@ -148,6 +153,7 @@ class PlaySession:
         self._status_label.setText(status.outcome_text)
         self._fen_input.setText(self._host.manager.get_fen())
         self._moves_view.setPlainText(self._format_moves())
+        self._review_btn.setEnabled(bool(self._host.manager.get_move_history()))
         self._host.board.update()
 
     def show_panel(self) -> None:
@@ -218,11 +224,12 @@ class PlaySession:
         self._host.engine.cancel_search()
         self._ai_indicator_label.hide()
 
+    def stop_game(self) -> None:
+        """Stops what a game leaves running in the background: the search and the clock."""
+        self.cancel_search()
+        self._timer.stop()
+
     def on_ai_board_changed(self) -> None:
-        if self._flagged:
-            self._host.board.set_allowed_colors(set())
-            self._ai_indicator_label.hide()
-            return
         status = self._host.manager.get_status()
         if status.is_game_over:
             self._host.board.set_allowed_colors(set())
@@ -275,13 +282,29 @@ class PlaySession:
         self._host.on_board_changed()
 
     def on_undo(self) -> None:
-        if not self._allow_undo:
+        if not self._allow_undo or self._host.manager.timed_out:
+            return
+        plies = self._plies_to_undo()
+        if plies == 0:
             return
         self.cancel_search()
-        self._host.manager.undo_move()
+        for _ in range(plies):
+            self._host.manager.undo_move()
         self._host.board.clear_selection()
         self._host.board.clear_annotations()
+        self._start_clock()
         self._host.on_board_changed()
+
+    def _plies_to_undo(self) -> int:
+        """Against the bot, counts back to the human's last move so it is their turn again."""
+        history = self._host.manager.get_move_history()
+        if self._host.game_mode != "ai":
+            return min(1, len(history))
+        human = "white" if self._human_color == chess.WHITE else "black"
+        for count, record in enumerate(reversed(history), start=1):
+            if record.color == human:
+                return count
+        return 0
 
     def _prepare_rules(self, minutes: int, allow_undo: bool) -> None:
         self._minutes = minutes
@@ -290,21 +313,23 @@ class PlaySession:
         self._reset_clock()
 
     def _reset_clock(self) -> None:
-        self._flagged = False
         self._timer.stop()
         if self._minutes <= 0:
             self._clock_host.hide()
             return
         self._white_ms = self._minutes * 60 * 1000
         self._black_ms = self._white_ms
-        self._last_tick = time.monotonic()
         self._paint_clocks()
         self._clock_host.show()
+        self._start_clock()
+
+    def _start_clock(self) -> None:
+        if self._minutes <= 0 or self._timer.isActive():
+            return
+        self._last_tick = time.monotonic()
         self._timer.start()
 
     def _tick(self) -> None:
-        if self._minutes <= 0 or self._flagged:
-            return
         status = self._host.manager.get_status()
         now = time.monotonic()
         elapsed = int((now - self._last_tick) * 1000)
@@ -319,20 +344,19 @@ class PlaySession:
         else:
             self._black_ms -= elapsed
             remaining = self._black_ms
+        if remaining <= 0:
+            self.stop_game()
+            self._host.manager.declare_timeout(self._host.manager.board.turn)
+            self._host.on_board_changed()
         self._paint_clocks()
-        if remaining > 0:
-            return
-        self._flagged = True
-        self._timer.stop()
-        self.cancel_search()
-        self._host.board.set_allowed_colors(set())
 
     def _paint_clocks(self) -> None:
         self._white_clock.setText(self._format_ms(self._white_ms))
         self._black_clock.setText(self._format_ms(self._black_ms))
-        active = self._host.manager.board.turn
-        self._white_clock.setStyleSheet(self._clock_style(active == chess.WHITE and not self._flagged))
-        self._black_clock.setStyleSheet(self._clock_style(active == chess.BLACK and not self._flagged))
+        turn = self._host.manager.board.turn
+        running = not self._host.manager.get_status().is_game_over
+        self._white_clock.setStyleSheet(self._clock_style(running and turn == chess.WHITE))
+        self._black_clock.setStyleSheet(self._clock_style(running and turn == chess.BLACK))
 
     def _colors(self) -> dict[str, str]:
         mode = getattr(self._host, "settings", None)
@@ -401,14 +425,25 @@ class PlaySession:
         return "\n".join(lines)
 
     def _on_load_fen(self) -> None:
+        fen = self._fen_input.text()
+        if self._host.game_mode == "ai":
+            reason = position_is_analyzable(fen)
+            if reason:
+                self._host.show_error(reason)
+                return
         try:
-            self._host.manager.load_fen(self._fen_input.text())
+            self._host.manager.load_fen(fen)
         except ValueError as exc:
             self._host.show_error(str(exc))
             return
+        self._continue_from_loaded_position()
+
+    def _continue_from_loaded_position(self) -> None:
+        self.cancel_search()
         self._host.board.clear_selection()
         self._host.board.clear_annotations()
-        self.refresh()
+        self._reset_clock()
+        self._host.on_board_changed()
 
     def _on_copy_fen(self) -> None:
         QApplication.clipboard().setText(self._host.manager.get_fen())
@@ -421,6 +456,15 @@ class PlaySession:
             except ValueError as exc:
                 self._host.show_error(str(exc))
                 return
-            self._host.board.clear_selection()
-            self._host.board.clear_annotations()
-            self.refresh()
+            self._continue_from_loaded_position()
+
+    def _on_review(self) -> None:
+        if not self._host.manager.get_status().is_game_over:
+            answer = QMessageBox.question(
+                self._host,
+                "Ván chưa kết thúc",
+                "Chuyển sang phân tích thì ván này dừng lại. Bạn có muốn tiếp tục không?",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self._host.analysis.open_game(self._host.manager.export_pgn())

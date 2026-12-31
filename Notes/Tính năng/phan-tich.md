@@ -2,7 +2,7 @@
 
 Trạng thái: đã chơi được
 
-Người dùng làm được: từ intro mở Phân tích. Lúc dựng thế cờ, mặc định là bàn tay để kéo quân có sẵn; bấm một quân trong khay thì mới đặt quân đó, bấm ra chỗ khác hoặc kéo thả xong thì về bàn tay. Chọn lượt đi và quyền nhập thành. Gõ FEN hợp lệ thì bàn đổi ngay. Nút tải gửi thế đó cho engine. Trong lúc phân tích chỉnh được thời gian tối đa, số hướng đi và số luồng. Mỗi hướng đi là một dòng, đủ số dòng đã chọn, mũi tên bên phải mở đầy đủ. Ô điểm âm nền đen. Bấm một nước trong hướng đi thì nước đó vào ván. Bấm một nước trong bảng thì bàn về đúng thế đó. Bảng nước giữ nguyên khi lùi; đi hướng khác thì thành nhánh mới. Chuột phải trên một nước để bình luận, xóa, hoặc đưa lên dòng chính. Mũi tên nhỏ đi một nước, mũi tên lớn về đầu hoặc tới cuối dòng chính.
+Người dùng làm được: đánh xong một ván thì bấm "Phân tích ván này", cả ván hiện sẵn trong bảng nước, đứng ở đầu ván. Hoặc từ intro mở Analysis để tự dựng thế. Lúc dựng thế cờ, mặc định là bàn tay để kéo quân có sẵn; bấm một quân trong khay thì mới đặt quân đó, bấm ra chỗ khác hoặc kéo thả xong thì về bàn tay. Chọn lượt đi và quyền nhập thành. Gõ FEN hợp lệ thì bàn đổi ngay. Nút tải gửi thế đó cho engine. Trong lúc phân tích chỉnh được thời gian tối đa, số hướng đi và số luồng. Mỗi hướng đi là một dòng, đủ số dòng đã chọn, mũi tên bên phải mở đầy đủ. Ô điểm âm nền đen. Bấm một nước trong hướng đi thì nước đó vào ván. Bấm một nước trong bảng thì bàn về đúng thế đó. Bảng nước giữ nguyên khi lùi; đi hướng khác thì thành nhánh mới. Chuột phải trên một nước để bình luận, xóa, hoặc đưa lên dòng chính. Mũi tên nhỏ đi một nước, mũi tên lớn về đầu hoặc tới cuối dòng chính.
 
 Code hiện tại: `src/feature/analysis/panel.py`, `src/feature/analysis/game.py`, `src/feature/analysis/session.py`, `src/feature/offline_play/ai/lines.py`, `src/feature/offline_play/ai/engine_manager.py`, `src/chess/board_widget.py`
 
@@ -12,10 +12,13 @@ Code hiện tại: `src/feature/analysis/panel.py`, `src/feature/analysis/game.p
 - Khay quân kéo thả được, thả xong thì về bàn tay. Nút tẩy, xóa bàn, xoay, về thế ban đầu là icon
 - Phân tích không khóa bàn. Nước tự đi hoặc nước bấm trong line được ghi từ thế gốc
 - Mũi tên không lấy nước từ line. Cột phân tích giữ bề ngang cố định để bàn cờ không co giãn khi engine cập nhật
+- Ván vừa đánh chuyển sang bằng PGN, nên giữ cả kết quả và thế bắt đầu. Bấm ← thì về trang chủ
+- Bấm nhanh qua nhiều nước thì chỉ thế cuối được gửi cho engine, xem [[engine-uci]]
 - Ván phân tích là cây nước của python-chess. Nước đã đi không mất khi lùi. Nước khác cùng một thế thành biến
 - FEN đọc được thì cập nhật bàn ngay, chưa cần bấm tải. Cách dùng bàn và các lỗi giao diện nằm ở [[phan-tich-thao-tac]]
 
 Còn lại:
+- Chấm điểm từng nước của cả ván. Hiện mới xem được từng thế một
 - Accuracy
 - Phân loại nước: best, excellent, good, inaccuracy, mistake, blunder, miss
 - Đồ thị đánh giá

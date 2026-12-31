@@ -53,6 +53,7 @@ class BoardManager:
         self._board = chess.Board()
         self._initial_fen = chess.STARTING_FEN
         self._history: list[MoveRecord] = []
+        self._timeout_loser: Optional[chess.Color] = None
         if fen is not None:
             self.load_fen(fen)
 
@@ -67,6 +68,7 @@ class BoardManager:
             self._board = chess.Board()
             self._initial_fen = chess.STARTING_FEN
             self._history.clear()
+            self._timeout_loser = None
         else:
             self.load_fen(fen)
 
@@ -87,6 +89,7 @@ class BoardManager:
         self._board = new_board
         self._initial_fen = new_board.fen()
         self._history.clear()
+        self._timeout_loser = None
 
     def place_piece(self, square: int, piece: chess.Piece) -> None:
         self._board.set_piece_at(square, piece)
@@ -171,6 +174,7 @@ class BoardManager:
         self._board = start_board
         self._initial_fen = start_board.fen()
         self._history.clear()
+        self._timeout_loser = None
 
         for move in game.mainline_moves():
             self._push_move(move)
@@ -250,6 +254,14 @@ class BoardManager:
         self._board.pop()
         return self._history.pop()
 
+    @property
+    def timed_out(self) -> bool:
+        return self._timeout_loser is not None
+
+    def declare_timeout(self, loser: chess.Color) -> None:
+        """Ends the game on time. The clock itself is kept by whoever runs the game."""
+        self._timeout_loser = loser
+
     def get_piece_at(self, square: int) -> Optional[chess.Piece]:
         """Returns the piece on the given square, or None if empty."""
         return self._board.piece_at(square)
@@ -289,6 +301,25 @@ class BoardManager:
                 result=outcome.result(),
                 termination=term_label,
                 outcome_text=f"{winner_text} — {term_label} ({outcome.result()})",
+                turn=turn,
+                in_check=in_check,
+                check_square=check_square,
+            )
+
+        if self._timeout_loser is not None:
+            winner = not self._timeout_loser
+            if self._board.has_insufficient_material(winner):
+                result = "1/2-1/2"
+                outcome_text = f"Hòa — Hết giờ, bên còn lại không đủ quân để thắng ({result})"
+            else:
+                result = "1-0" if winner == chess.WHITE else "0-1"
+                winner_text = "Trắng thắng" if winner == chess.WHITE else "Đen thắng"
+                outcome_text = f"{winner_text} — Hết giờ ({result})"
+            return GameStatus(
+                is_game_over=True,
+                result=result,
+                termination="Hết giờ",
+                outcome_text=outcome_text,
                 turn=turn,
                 in_check=in_check,
                 check_square=check_square,

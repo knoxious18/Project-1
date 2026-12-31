@@ -123,3 +123,20 @@ def test_invalid_fen_and_pgn_raise() -> None:
         bm.load_fen("not a valid fen")
     with pytest.raises(ValueError):
         bm.load_pgn("")
+
+
+def test_timeout_wins_only_when_the_other_side_can_still_mate() -> None:
+    bm = BoardManager()
+    bm.declare_timeout(chess.WHITE)
+    status = bm.get_status()
+    assert status.is_game_over
+    assert status.result == "0-1"
+    assert bm.get_legal_moves_from(chess.E2) == []
+
+    bm.reset()
+    assert not bm.get_status().is_game_over
+
+    # White runs out of time, but Black only has a king left
+    bm.load_fen("4k3/8/8/8/8/8/4Q3/4K3 w - - 0 1")
+    bm.declare_timeout(chess.WHITE)
+    assert bm.get_status().result == "1/2-1/2"

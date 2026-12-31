@@ -31,7 +31,13 @@ from PySide6.QtWidgets import (
 
 from src.chess import BoardManager
 from src.chess.board_widget import PIECE_MIME
-from src.chess.themes import build_piece_svg, icon_button_stylesheet, palette, primary_button_stylesheet
+from src.chess.themes import (
+    build_piece_svg,
+    faded,
+    icon_button_stylesheet,
+    palette,
+    primary_button_stylesheet,
+)
 from src.feature.analysis.game import MoveListRow, MoveView
 
 _PIECE_ORDER = ("P", "N", "B", "R", "Q", "K", "p", "n", "b", "r", "q", "k")
@@ -550,7 +556,8 @@ class AnalysisPanel(QWidget):
 
         header = QHBoxLayout()
         back = QPushButton("←")
-        back.setFixedWidth(40)
+        back.setFixedSize(40, 34)
+        back.setStyleSheet("padding: 0;")
         back.clicked.connect(self.home_requested.emit)
         title = QLabel("Dựng thế cờ")
         title.setStyleSheet("font-size: 18px; font-weight: 700;")
@@ -667,7 +674,8 @@ class AnalysisPanel(QWidget):
 
         header = QHBoxLayout()
         back = QPushButton("←")
-        back.setFixedWidth(40)
+        back.setFixedSize(40, 34)
+        back.setStyleSheet("padding: 0;")
         back.clicked.connect(self.setup_requested.emit)
         title = QLabel("Phân tích")
         title.setStyleSheet("font-size: 18px; font-weight: 700;")
@@ -765,7 +773,7 @@ class AnalysisPanel(QWidget):
         )
         if current:
             return (
-                f"QPushButton {{ {shared} background: {colors['action']}33; font-weight: 600; }}"
+                f"QPushButton {{ {shared} background: {faded(colors['action'])}; font-weight: 600; }}"
             )
         return (
             f"QPushButton {{ {shared} background: transparent; }}"

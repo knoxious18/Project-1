@@ -34,3 +34,13 @@ Chỉ thêm mục mới ở cuối file. Cách viết nằm ở [[Cách ghi]]. T
 - Tính năng / giao-dien: màn đầu còn ba biểu tượng; Play mới chọn online, hai người hoặc bot; thiết lập bot nằm cùng cửa sổ
 - Tính năng / giao-dien: hiện tên REALCHESS và chữ trên nút; vạch mức Elo; vào chơi là ván mới
 - Quyết định: [[mau-giao-dien]] — sáng tối cùng một bảng màu, nút xanh ngọc, vàng làm điểm nhấn, màu trạng thái trên bàn dùng chung
+
+## 31/12/2026
+- Cài lại Python 3.12.10 sau khi reset máy. `.venv` cũ dùng lại được vì Python nằm đúng chỗ cũ
+- Tính năng / choi-ai: sửa đi lại, hết giờ, đồng hồ chạy ngầm và nạp thế tới lượt bot
+- Quyết định: [[dong-ho-va-di-lai]] — hết giờ là một cách kết thúc ván trong `BoardManager`; đi lại là quay về nước của người
+- Tính năng / phan-tich: nút "Phân tích ván này" đưa cả ván vừa đánh sang phân tích
+- Quyết định: [[phan-tich-thao-tac]] — chuyển ván bằng PGN, đứng ở đầu ván
+- Quyết định: [[engine-uci]] — bấm nhanh thì bỏ các yêu cầu cũ còn xếp hàng, chờ 5,4 giây xuống 0,4 giây
+- Tính năng / giao-dien: nước đang đứng tô rõ, nút mũi tên và bánh răng không còn bị cắt, xem chú ý trong [[mau-giao-dien]]
+- Thêm [[Tổng quan]]. Đối chiếu ghi chú với code: sửa chỗ đã cũ trong [[phan-tich-suc-manh]], [[engine-uci]], [[kien-truc]], [[elo-duoi-1320]], [[ban-co]], [[choi-ai]]

@@ -34,6 +34,11 @@ Nước tốt nhất của engine và gợi ý bài học chưa có chỗ vẽ r
 
 Màu cũ là lục xám trên nền gần trắng, tối thì là xám than. Sáng và tối không cùng một họ. Bảng mới lấy giấy ấm với chữ xanh đậm khi sáng, và xanh đêm với chữ kem khi tối. Nút bấm là xanh ngọc, điểm nhấn là vàng, nên mắt tách được việc chính với việc phụ.
 
+## Chú ý khi viết màu và nút
+
+- Màu trong suốt của Qt viết độ trong trước: `#AARRGGBB`. Web viết sau: `#RRGGBBAA`. Viết nhầm kiểu web thì Qt không báo lỗi mà ra màu khác. Nước đang đứng trong bảng phân tích từng gần như không thấy vì lỗi này. Dùng hàm `faded` trong `themes.py`, không tự nối chuỗi.
+- Nút toàn app có lề ngang 16px. Nút chỉ có một ký hiệu, rộng 40px, thì còn 8px cho hình và bị cắt. Các nút đó phải đặt `padding: 0`.
+
 ## Chỗ trong code
 
 - `src/chess/themes.py` — token, stylesheet cửa sổ và hộp thoại, màu trạng thái bàn
