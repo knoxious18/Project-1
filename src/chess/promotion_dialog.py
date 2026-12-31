@@ -1,41 +1,43 @@
-"""Dialog for choosing a pawn promotion piece."""
+"""Column of pieces shown over the board when a pawn reaches the last rank."""
 
 from __future__ import annotations
 
 import chess
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QDialog, QPushButton, QVBoxLayout
+
+from src.chess.pieces import piece_pixmap
+
+_CHOICES = (
+    (chess.QUEEN, "Hậu"),
+    (chess.KNIGHT, "Mã"),
+    (chess.ROOK, "Xe"),
+    (chess.BISHOP, "Tượng"),
+)
 
 
 class PromotionDialog(QDialog):
-    """Modal dialog letting the user pick Queen, Rook, Bishop, or Knight."""
+    """Lets the user pick the new piece. Clicking anywhere else cancels the move."""
 
-    def __init__(self, is_white: bool, parent=None) -> None:
-        super().__init__(parent)
-        self.setWindowTitle("Phong cấp tốt")
-        self.setModal(True)
+    def __init__(self, color: chess.Color, piece_style: str, square_size: int, parent=None) -> None:
+        super().__init__(parent, Qt.WindowType.Popup)
         self.selected_piece: int = chess.QUEEN
 
         layout = QVBoxLayout(self)
-        label = QLabel("Chọn quân muốn phong cấp:")
-        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(label)
-
-        btn_row = QHBoxLayout()
-        options = [
-            (chess.QUEEN, "♕ Hậu" if is_white else "♛ Hậu"),
-            (chess.ROOK, "♖ Xe" if is_white else "♜ Xe"),
-            (chess.BISHOP, "♗ Tượng" if is_white else "♝ Tượng"),
-            (chess.KNIGHT, "♘ Mã" if is_white else "♞ Mã"),
-        ]
-        for piece_type, text in options:
-            btn = QPushButton(text)
-            btn.setMinimumSize(90, 48)
-            btn.setStyleSheet("font-size: 15px; font-weight: 600; padding: 6px 10px;")
-            btn.clicked.connect(lambda _checked=False, pt=piece_type: self._choose(pt))
-            btn_row.addWidget(btn)
-
-        layout.addLayout(btn_row)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(4)
+        for piece_type, name in _CHOICES:
+            symbol = chess.Piece(piece_type, color).symbol()
+            button = QPushButton()
+            button.setProperty("role", "piece")
+            button.setAutoDefault(False)
+            button.setToolTip(name)
+            button.setFixedSize(square_size, square_size)
+            button.setIcon(QIcon(piece_pixmap(symbol, piece_style, square_size - 8)))
+            button.setIconSize(QSize(square_size - 8, square_size - 8))
+            button.clicked.connect(lambda _checked=False, chosen=piece_type: self._choose(chosen))
+            layout.addWidget(button)
 
     def _choose(self, piece_type: int) -> None:
         self.selected_piece = piece_type

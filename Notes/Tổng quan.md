@@ -28,6 +28,7 @@ Ba thứ này không phải tự viết: luật cờ cơ bản, bộ não của 
 |---|---|---|
 | `src/chess/board_manager.py` | Giữ thế cờ, kiểm tra luật, biết ván đã xong chưa | Biết gì về giao diện |
 | `src/chess/board_widget.py` | Vẽ bàn, nhận chuột | Tự quyết một nước có hợp lệ không |
+| `src/chess/themes.py`, `src/chess/pieces.py` | Mọi màu của app, hình quân cờ | Biết đang ở màn nào |
 | `src/feature/offline_play/session.py` | Điều khiển một ván: lượt của ai, đồng hồ, đi lại | Tự nghĩ nước cho bot |
 | `src/feature/offline_play/ai/` | Chạy Stockfish, chọn nước theo mức khó | Đụng vào bàn cờ |
 | `src/feature/analysis/` | Dựng thế, cây nước, các hướng đi | Dùng mức Elo của ván đấu |
@@ -43,7 +44,7 @@ Vì sao chia như vậy: [[kien-truc]].
 2. Tốt tới hàng cuối thì hỏi phong cấp trước.
 3. `BoardManager.make_move` kiểm tra luật. Sai thì báo lỗi, đúng thì ghi thêm một `MoveRecord`.
 4. `BoardWidget` phát signal `board_changed`.
-5. `MainWindow.on_board_changed` gọi `PlaySession.refresh` để sửa chữ, danh sách nước và FEN bên phải.
+5. `PlaySession.on_move_made` tính giờ cho bên vừa đi. Sau đó `MainWindow.on_board_changed` gọi `PlaySession.refresh` để sửa lượt đi, bảng nước, quân đã ăn và FEN.
 
 ### Bot đi
 
@@ -63,7 +64,7 @@ Vì sao chia như vậy: [[kien-truc]].
 
 1. [[Ý tưởng]] để nhớ mình muốn làm gì
 2. [[ban-co]], [[choi-ai]], [[phan-tich]], [[giao-dien]] để biết đã làm tới đâu
-3. [[luat-hoa]], [[elo-duoi-1320]], [[engine-uci]], [[dong-ho-va-di-lai]], [[phan-tich-thao-tac]] là các chỗ khó, nên kể khi báo cáo
+3. [[luat-hoa]], [[elo-duoi-1320]], [[engine-uci]], [[dong-ho-va-di-lai]], [[phan-tich-thao-tac]], [[quan-co-va-ban-co]] là các chỗ khó, nên kể khi báo cáo
 4. [[Nhật ký]] để kể lại quá trình theo ngày
 
 ## Test đang giữ điều gì
@@ -72,9 +73,10 @@ Chạy `pytest` trước khi ghi một việc là xong.
 
 | File | Giữ cho đúng |
 |---|---|
-| `tests/test_board_manager.py` | Luật, hòa, hết giờ, FEN, PGN |
+| `tests/test_board_manager.py` | Luật, hòa, hết giờ, quân đã ăn, FEN, PGN |
 | `tests/test_difficulty.py` | 25 mức khó và cách chọn nước yếu |
-| `tests/test_play_session.py` | Đi lại, đồng hồ, nạp thế, đưa ván sang phân tích |
+| `tests/test_play_session.py` | Đi lại, đồng hồ, cộng giờ, nạp thế, đưa ván sang phân tích |
+| `tests/test_look.py` | Đủ hình quân, chữ đọc được khi nền tối, phong cấp, xoay bàn |
 | `tests/test_engine_queue.py` | Bấm nhanh thì chỉ thế cuối được tính |
 | `tests/test_analysis.py`, `tests/test_analysis_game.py` | Cách viết hướng đi, cây nước và nhánh |
 | `tests/test_settings.py` | Lưu và đọc cài đặt, kể cả khi file hỏng |
@@ -90,5 +92,7 @@ Trả lời được bằng lời của mình, không nhìn ghi chú, thì mới
 - Vì sao không dùng luôn `claim_draw=True` của thư viện? → [[luat-hoa]]
 - Hết giờ thì luôn thua phải không? → [[dong-ho-va-di-lai]]
 - Đi lại một nước khi đấu bot thực ra lùi mấy nước? → [[dong-ho-va-di-lai]]
+- Đồng hồ 3 | 2 cộng giờ cho ai, vào lúc nào? → [[dong-ho-va-di-lai]]
+- Vì sao quân cờ được vẽ ra ảnh trước, không vẽ thẳng từ SVG? → [[quan-co-va-ban-co]]
 - Lùi lại rồi đi nước khác khi phân tích thì nước cũ đi đâu? → [[phan-tich-thao-tac]]
 - Vì sao xếp code theo tính năng, không theo tầng? → [[kien-truc]]

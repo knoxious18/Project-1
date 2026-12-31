@@ -15,7 +15,7 @@ class AppSettings:
 
     ui_mode: str = "light"
     board_theme: str = "classic_green"
-    piece_style: str = "classic"
+    piece_style: str = "staunty"
     animation_speed: str = "fast"
     engine_path: str = "stockfish/stockfish-windows-x86-64-universal.exe"
     engine_threads: int = 0

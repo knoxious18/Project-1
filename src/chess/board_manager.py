@@ -46,6 +46,16 @@ _TERMINATION_LABELS = {
 }
 
 
+PIECE_VALUES = {
+    chess.PAWN: 1,
+    chess.KNIGHT: 3,
+    chess.BISHOP: 3,
+    chess.ROOK: 5,
+    chess.QUEEN: 9,
+    chess.KING: 0,
+}
+
+
 class BoardManager:
     """Manages chess rules, move history, and FEN/PGN import & export."""
 
@@ -273,6 +283,26 @@ class BoardManager:
     def get_move_history(self) -> list[MoveRecord]:
         """Returns a copy of the move history."""
         return list(self._history)
+
+    def get_captured(self) -> list[chess.Piece]:
+        """Replays the game and collects every piece that was taken, by either side."""
+        captured: list[chess.Piece] = []
+        board = chess.Board(self._initial_fen)
+        for move in self._board.move_stack:
+            if board.is_en_passant(move):
+                captured.append(chess.Piece(chess.PAWN, not board.turn))
+            elif board.is_capture(move):
+                captured.append(board.piece_at(move.to_square))
+            board.push(move)
+        return captured
+
+    def get_material_lead(self) -> int:
+        """Points White is ahead by (pawn 1, knight and bishop 3, rook 5, queen 9)."""
+        lead = 0
+        for piece in self._board.piece_map().values():
+            value = PIECE_VALUES[piece.piece_type]
+            lead += value if piece.color == chess.WHITE else -value
+        return lead
 
     def get_last_move(self) -> Optional[chess.Move]:
         """Returns the most recently played Move, or None."""

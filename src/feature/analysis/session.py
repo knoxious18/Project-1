@@ -3,7 +3,7 @@ from __future__ import annotations
 import chess
 from PySide6.QtWidgets import QFileDialog
 
-from src.data import save_settings
+from src.data import AppSettings, save_settings
 from src.feature.analysis.game import AnalysisGame
 from src.feature.analysis.panel import AnalysisPanel
 from src.feature.offline_play.ai.lines import position_is_analyzable
@@ -37,8 +37,8 @@ class AnalysisSession:
         )
         self.panel.settings_changed.connect(self.on_options)
 
-    def apply_ui_mode(self, mode: str) -> None:
-        self.panel.apply_ui_mode(mode)
+    def apply_settings(self, settings: AppSettings) -> None:
+        self.panel.apply_settings(settings)
 
     def invalidate(self) -> None:
         self._request += 1
@@ -53,7 +53,7 @@ class AnalysisSession:
         self._host.board.clear_selection()
         self._host.board.clear_annotations()
         self._host.board.set_flipped(False)
-        self._host.side_stack.setCurrentWidget(self.panel)
+        self._show_panel()
         self.panel.show_setup()
         self.apply_editor()
         self._host.stack.setCurrentIndex(1)
@@ -68,8 +68,12 @@ class AnalysisSession:
         self._host.game_mode = "analysis"
         self._game.load_pgn(pgn)
         self._host.board.clear_annotations()
-        self._host.side_stack.setCurrentWidget(self.panel)
+        self._show_panel()
         self._show_game()
+
+    def _show_panel(self) -> None:
+        self._host.side_stack.setCurrentWidget(self.panel)
+        self._host.board_area.show_bars(False)
 
     def on_board_changed(self) -> None:
         if self.panel.is_setup():

@@ -3,7 +3,8 @@ from __future__ import annotations
 import time
 
 import chess
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -18,11 +19,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.chess.icons import back_icon, gear_icon
+from src.chess.pieces import DEFAULT_PIECE_STYLE, svg_pixmap
 from src.chess.themes import palette
-from src.data import save_settings
+from src.data import AppSettings, save_settings
 from src.feature.offline_play.ai import DEFAULT_DIFFICULTY_LEVEL, DIFFICULTY_PRESETS
 from src.feature.offline_play.ai.lines import position_is_analyzable
 from src.feature.offline_play.ai.setup_dialog import BotSetup
+from src.feature.offline_play.move_table import MoveTable
+from src.feature.offline_play.player_bar import PlayerBar
+from src.feature.offline_play.time_control import NO_CLOCK, TimeControl
 
 
 class PgnDialog(QDialog):
@@ -40,6 +46,7 @@ class PgnDialog(QDialog):
 
         btn_row = QHBoxLayout()
         copy_btn = QPushButton("Sao chép")
+        copy_btn.setAutoDefault(False)
         copy_btn.clicked.connect(self._copy)
         load_btn = QPushButton("Nạp PGN này")
         load_btn.clicked.connect(self.accept)
@@ -63,109 +70,119 @@ class PlaySession:
         self._ai_difficulty: int = DEFAULT_DIFFICULTY_LEVEL
         self._request_id: int = 0
         self._allow_undo = True
-        self._minutes = 0
-        self._white_ms = 0
-        self._black_ms = 0
+        self._time = NO_CLOCK
+        self._left_ms = {chess.WHITE: 0, chess.BLACK: 0}
         self._last_tick = 0.0
         self._timer = QTimer(host)
         self._timer.setInterval(200)
         self._timer.timeout.connect(self._tick)
+        self._piece_style = DEFAULT_PIECE_STYLE
+        self.bars = {color: PlayerBar(color) for color in (chess.WHITE, chess.BLACK)}
 
         self.widget = QWidget()
         side_panel = QVBoxLayout(self.widget)
+        side_panel.setContentsMargins(0, 0, 0, 0)
         side_panel.setSpacing(10)
 
-        clock_row = QHBoxLayout()
-        self._white_clock = QLabel("—")
-        self._black_clock = QLabel("—")
-        for label in (self._white_clock, self._black_clock):
-            label.setStyleSheet(self._clock_style(False))
-            clock_row.addWidget(label)
-        self._clock_host = QWidget()
-        self._clock_host.setLayout(clock_row)
-        self._clock_host.hide()
-        side_panel.addWidget(self._clock_host)
+        header = QHBoxLayout()
+        self._home_btn = self._icon_button("Về trang chủ", host.leave)
+        self._title = QLabel()
+        self._title.setProperty("role", "title")
+        self._settings_btn = self._icon_button("Cài đặt giao diện", host.open_settings)
+        header.addWidget(self._home_btn)
+        header.addWidget(self._title, stretch=1)
+        header.addWidget(self._settings_btn)
+        side_panel.addLayout(header)
 
         self._status_label = QLabel()
         self._status_label.setWordWrap(True)
-        self._status_label.setStyleSheet(self._status_style())
+        self._status_label.setProperty("role", "status")
         side_panel.addWidget(self._status_label)
 
-        self._ai_indicator_label = QLabel()
-        self._ai_indicator_label.setStyleSheet(self._thinking_style())
-        self._ai_indicator_label.hide()
-        side_panel.addWidget(self._ai_indicator_label)
+        self._moves = MoveTable()
+        side_panel.addWidget(self._moves, stretch=1)
 
         actions_row = QHBoxLayout()
-        home_btn = QPushButton("← Trang chủ")
-        home_btn.clicked.connect(host.leave)
-        new_btn = QPushButton("Ván mới")
-        new_btn.clicked.connect(self.on_new_game)
-        self._undo_btn = QPushButton("Đi lại")
-        self._undo_btn.clicked.connect(self.on_undo)
-        flip_btn = QPushButton("Xoay bàn cờ")
-        flip_btn.clicked.connect(host.flip_board)
-        settings_btn = QPushButton("⚙")
-        settings_btn.setToolTip("Cài đặt giao diện")
-        settings_btn.setFixedWidth(40)
-        settings_btn.setStyleSheet("font-size: 16px; padding: 0;")
-        settings_btn.clicked.connect(host.open_settings)
-        for btn in (home_btn, new_btn, self._undo_btn, flip_btn, settings_btn):
-            btn.setMinimumHeight(34)
-            actions_row.addWidget(btn)
+        new_btn = self._button("Ván mới", self.on_new_game)
+        self._undo_btn = self._button("Đi lại", self.on_undo)
+        flip_btn = self._button("Xoay bàn", host.flip_board)
+        for button in (new_btn, self._undo_btn, flip_btn):
+            actions_row.addWidget(button)
         side_panel.addLayout(actions_row)
 
-        side_panel.addWidget(QLabel("Lịch sử nước đi:"))
-        self._moves_view = QPlainTextEdit()
-        self._moves_view.setReadOnly(True)
-        self._moves_view.setStyleSheet("font-family: Consolas, monospace; font-size: 13px;")
-        side_panel.addWidget(self._moves_view, stretch=1)
-
-        side_panel.addWidget(QLabel("FEN:"))
         fen_row = QHBoxLayout()
         self._fen_input = QLineEdit()
-        load_fen_btn = QPushButton("Nạp FEN")
-        load_fen_btn.clicked.connect(self._on_load_fen)
-        copy_fen_btn = QPushButton("Copy")
-        copy_fen_btn.clicked.connect(self._on_copy_fen)
+        self._fen_input.setPlaceholderText("FEN")
+        self._fen_input.setToolTip("Thế cờ hiện tại viết bằng FEN. Dán FEN khác vào rồi bấm Nạp.")
         fen_row.addWidget(self._fen_input, stretch=1)
-        fen_row.addWidget(load_fen_btn)
-        fen_row.addWidget(copy_fen_btn)
+        fen_row.addWidget(self._button("Nạp", self._on_load_fen))
+        fen_row.addWidget(self._button("Chép", self._on_copy_fen))
+        fen_row.addWidget(self._button("PGN", self._on_pgn_dialog))
         side_panel.addLayout(fen_row)
 
-        pgn_btn = QPushButton("Nhập / Xuất PGN...")
-        pgn_btn.setMinimumHeight(34)
-        pgn_btn.clicked.connect(self._on_pgn_dialog)
-        side_panel.addWidget(pgn_btn)
-
-        self._review_btn = QPushButton("Phân tích ván này")
-        self._review_btn.setMinimumHeight(34)
-        self._review_btn.clicked.connect(self._on_review)
+        self._review_btn = self._button("Phân tích ván này", self._on_review)
+        self._review_btn.setProperty("role", "primary")
+        self._review_btn.setMinimumHeight(48)
         side_panel.addWidget(self._review_btn)
 
-    def apply_ui_mode(self, mode: str) -> None:
-        self._status_label.setStyleSheet(self._status_style())
-        self._ai_indicator_label.setStyleSheet(self._thinking_style())
-        self._paint_clocks()
+    def _button(self, text: str, action) -> QPushButton:
+        button = QPushButton(text)
+        button.setMinimumHeight(36)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(lambda: action())
+        return button
+
+    def _icon_button(self, tip: str, action) -> QPushButton:
+        button = self._button("", action)
+        button.setProperty("role", "icon")
+        button.setToolTip(tip)
+        button.setIconSize(QSize(22, 22))
+        button.setFixedSize(38, 36)
+        return button
+
+    def apply_settings(self, settings: AppSettings) -> None:
+        ink = palette(settings.ui_mode)["text"]
+        self._home_btn.setIcon(QIcon(svg_pixmap(back_icon(ink), 22)))
+        self._settings_btn.setIcon(QIcon(svg_pixmap(gear_icon(ink), 22)))
+        self._piece_style = settings.piece_style
+        for bar in self.bars.values():
+            bar.set_piece_style(self._piece_style)
+        self._show_captured()
 
     def refresh(self) -> None:
-        status = self._host.manager.get_status()
-        self._status_label.setText(status.outcome_text)
-        self._fen_input.setText(self._host.manager.get_fen())
-        self._moves_view.setPlainText(self._format_moves())
-        self._review_btn.setEnabled(bool(self._host.manager.get_move_history()))
+        manager = self._host.manager
+        self._status_label.setText(manager.get_status().outcome_text)
+        self._fen_input.setText(manager.get_fen())
+        self._fen_input.setCursorPosition(0)
+        self._moves.show_history(manager.get_move_history())
+        self._review_btn.setEnabled(bool(manager.get_move_history()))
+        self._show_captured()
+        self._paint_clocks()
         self._host.board.update()
+
+    def _show_captured(self) -> None:
+        captured = self._host.manager.get_captured()
+        lead = self._host.manager.get_material_lead()
+        for color, bar in self.bars.items():
+            taken = [piece for piece in captured if piece.color != color]
+            bar.set_captured(taken, lead if color == chess.WHITE else -lead, self._piece_style)
+
+    def _name_players(self, title: str, white: str, black: str) -> None:
+        self._title.setText(title)
+        self.bars[chess.WHITE].set_name(white)
+        self.bars[chess.BLACK].set_name(black)
 
     def show_panel(self) -> None:
         self._host.board.set_editor(False)
+        self._host.board_area.show_bars(True)
         self._host.side_stack.setCurrentWidget(self.widget)
 
-    def start_human(self) -> None:
+    def start_human(self, time_control: TimeControl = NO_CLOCK) -> None:
         self.cancel_search()
         self._host.game_mode = "human"
-        self._ai_indicator_label.hide()
-        self._prepare_rules(0, True)
+        self._name_players("Hai người chơi", "Trắng", "Đen")
         self._host.manager.reset()
+        self._prepare_rules(time_control, True)
         self._host.board.clear_selection()
         self._host.board.clear_annotations()
         self._host.board.set_flipped(False)
@@ -182,13 +199,14 @@ class PlaySession:
         self._host.game_mode = "ai"
         self._human_color = choice.human_color
         self._ai_difficulty = choice.difficulty_level
-        self._prepare_rules(choice.minutes, choice.allow_undo)
-
+        preset = DIFFICULTY_PRESETS[choice.difficulty_level]
+        names = {self._human_color: "Bạn", not self._human_color: f"Bot {preset.elo}"}
+        self._name_players(f"Chơi với bot · {preset.group}", names[chess.WHITE], names[chess.BLACK])
         self._host.manager.reset()
+        self._prepare_rules(choice.time, choice.allow_undo)
         self._host.board.clear_selection()
         self._host.board.clear_annotations()
         self._host.board.set_flipped(self._human_color == chess.BLACK)
-        self._reset_clock()
         self.show_panel()
         self._host.stack.setCurrentIndex(1)
         self._host.home.show_home()
@@ -222,7 +240,7 @@ class PlaySession:
     def cancel_search(self) -> None:
         self._request_id += 1
         self._host.engine.cancel_search()
-        self._ai_indicator_label.hide()
+        self._show_thinking(False)
 
     def stop_game(self) -> None:
         """Stops what a game leaves running in the background: the search and the clock."""
@@ -233,26 +251,20 @@ class PlaySession:
         status = self._host.manager.get_status()
         if status.is_game_over:
             self._host.board.set_allowed_colors(set())
-            self._ai_indicator_label.hide()
             return
 
         if self._host.manager.board.turn == self._human_color:
             self._host.board.set_allowed_colors({self._human_color})
-            self._ai_indicator_label.hide()
         else:
             self._host.board.set_allowed_colors(set())
             self._request_ai_move()
 
     def on_thinking(self, is_thinking: bool) -> None:
-        if self._host.game_mode != "ai":
-            self._ai_indicator_label.hide()
-            return
-        if is_thinking:
-            preset = DIFFICULTY_PRESETS.get(self._ai_difficulty)
-            self._ai_indicator_label.setText(str(preset.elo) if preset else "")
-            self._ai_indicator_label.show()
-        else:
-            self._ai_indicator_label.hide()
+        self._show_thinking(is_thinking and self._host.game_mode == "ai")
+
+    def _show_thinking(self, shown: bool) -> None:
+        self.bars[self._human_color].set_note("")
+        self.bars[not self._human_color].set_note("đang nghĩ…" if shown else "")
 
     def on_move_ready(self, uci: str, request_id: int) -> None:
         if request_id != self._request_id or self._host.game_mode != "ai":
@@ -264,7 +276,7 @@ class PlaySession:
             self._host.board.set_allowed_colors({self._human_color})
 
     def on_error(self, message: str) -> None:
-        self._ai_indicator_label.hide()
+        self._show_thinking(False)
         if self._host.game_mode == "ai":
             self._host.board.set_allowed_colors({self._human_color})
         else:
@@ -306,90 +318,59 @@ class PlaySession:
                 return count
         return 0
 
-    def _prepare_rules(self, minutes: int, allow_undo: bool) -> None:
-        self._minutes = minutes
+    def _prepare_rules(self, time_control: TimeControl, allow_undo: bool) -> None:
+        self._time = time_control
         self._allow_undo = allow_undo
         self._undo_btn.setVisible(allow_undo)
         self._reset_clock()
 
     def _reset_clock(self) -> None:
         self._timer.stop()
-        if self._minutes <= 0:
-            self._clock_host.hide()
-            return
-        self._white_ms = self._minutes * 60 * 1000
-        self._black_ms = self._white_ms
+        full = self._time.minutes * 60 * 1000
+        self._left_ms = {chess.WHITE: full, chess.BLACK: full}
+        for bar in self.bars.values():
+            bar.clock.setVisible(full > 0)
         self._paint_clocks()
-        self._clock_host.show()
         self._start_clock()
 
     def _start_clock(self) -> None:
-        if self._minutes <= 0 or self._timer.isActive():
+        if self._time.minutes <= 0 or self._timer.isActive():
             return
         self._last_tick = time.monotonic()
         self._timer.start()
 
-    def _tick(self) -> None:
-        status = self._host.manager.get_status()
+    def _spend_time(self, color: chess.Color) -> None:
+        """Takes the time since the last look at the clock away from one player."""
         now = time.monotonic()
-        elapsed = int((now - self._last_tick) * 1000)
+        self._left_ms[color] -= int((now - self._last_tick) * 1000)
         self._last_tick = now
-        if status.is_game_over:
-            self._timer.stop()
-            self._paint_clocks()
+
+    def on_move_made(self) -> None:
+        """The player who just moved pays for their last moment and gets the increment."""
+        if not self._timer.isActive():
             return
-        if self._host.manager.board.turn == chess.WHITE:
-            self._white_ms -= elapsed
-            remaining = self._white_ms
+        mover = not self._host.manager.board.turn
+        self._spend_time(mover)
+        self._left_ms[mover] += self._time.increment * 1000
+
+    def _tick(self) -> None:
+        manager = self._host.manager
+        if manager.get_status().is_game_over:
+            self._timer.stop()
         else:
-            self._black_ms -= elapsed
-            remaining = self._black_ms
-        if remaining <= 0:
-            self.stop_game()
-            self._host.manager.declare_timeout(self._host.manager.board.turn)
-            self._host.on_board_changed()
+            turn = manager.board.turn
+            self._spend_time(turn)
+            if self._left_ms[turn] <= 0:
+                self.stop_game()
+                manager.declare_timeout(turn)
+                self._host.on_board_changed()
         self._paint_clocks()
 
     def _paint_clocks(self) -> None:
-        self._white_clock.setText(self._format_ms(self._white_ms))
-        self._black_clock.setText(self._format_ms(self._black_ms))
         turn = self._host.manager.board.turn
-        running = not self._host.manager.get_status().is_game_over
-        self._white_clock.setStyleSheet(self._clock_style(running and turn == chess.WHITE))
-        self._black_clock.setStyleSheet(self._clock_style(running and turn == chess.BLACK))
-
-    def _colors(self) -> dict[str, str]:
-        mode = getattr(self._host, "settings", None)
-        name = mode.ui_mode if mode is not None else "light"
-        return palette(name)
-
-    def _status_style(self) -> str:
-        colors = self._colors()
-        return (
-            f"font-size: 16px; font-weight: 600; padding: 8px 12px; "
-            f"background: {colors['surface']}; color: {colors['text']}; "
-            f"border: 1px solid {colors['border']}; border-radius: 8px;"
-        )
-
-    def _thinking_style(self) -> str:
-        colors = self._colors()
-        return f"font-size: 14px; font-weight: 600; color: {colors['action']}; padding: 4px;"
-
-    def _clock_style(self, active: bool) -> str:
-        colors = self._colors()
-        if active:
-            background = colors["action"]
-            color = colors["action_text"]
-            weight = "700"
-        else:
-            background = colors["elevated"]
-            color = colors["muted"]
-            weight = "500"
-        return (
-            "font-family: Consolas, monospace; font-size: 20px; "
-            f"font-weight: {weight}; color: {color}; "
-            f"padding: 8px 12px; border-radius: 8px; background: {background};"
-        )
+        for color, bar in self.bars.items():
+            running = self._timer.isActive() and color == turn
+            bar.set_clock(self._format_ms(self._left_ms[color]), running)
 
     def _format_ms(self, millis: int) -> str:
         total = max(0, millis) // 1000
@@ -402,27 +383,6 @@ class PlaySession:
             difficulty_level=self._ai_difficulty,
             request_id=self._request_id,
         )
-
-    def _format_moves(self) -> str:
-        history = self._host.manager.get_move_history()
-        if not history:
-            return "(Chưa có nước đi nào)"
-        lines: list[str] = []
-        i = 0
-        while i < len(history):
-            white_rec = history[i]
-            if white_rec.color == "black":
-                lines.append(f"{white_rec.move_number}... {white_rec.san}")
-                i += 1
-                continue
-            black_part = ""
-            if i + 1 < len(history) and history[i + 1].color == "black":
-                black_part = f"  {history[i + 1].san}"
-                i += 2
-            else:
-                i += 1
-            lines.append(f"{white_rec.move_number}. {white_rec.san}{black_part}")
-        return "\n".join(lines)
 
     def _on_load_fen(self) -> None:
         fen = self._fen_input.text()

@@ -10,6 +10,7 @@ from src.app import MainWindow
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("RealChess")
+    app.setStyle("Fusion")  # same look on every Windows version
     window = MainWindow()
     window.show()
     return app.exec()

@@ -44,3 +44,11 @@ Chỉ thêm mục mới ở cuối file. Cách viết nằm ở [[Cách ghi]]. T
 - Quyết định: [[engine-uci]] — bấm nhanh thì bỏ các yêu cầu cũ còn xếp hàng, chờ 5,4 giây xuống 0,4 giây
 - Tính năng / giao-dien: nước đang đứng tô rõ, nút mũi tên và bánh răng không còn bị cắt, xem chú ý trong [[mau-giao-dien]]
 - Thêm [[Tổng quan]]. Đối chiếu ghi chú với code: sửa chỗ đã cũ trong [[phan-tich-suc-manh]], [[engine-uci]], [[kien-truc]], [[elo-duoi-1320]], [[ban-co]], [[choi-ai]]
+
+## 01/01/2027
+- [[Cách ghi]]: thêm mục "Khi nào commit". Commit trên máy khi xong trọn một việc, push sau khi đã tự dùng thử
+- Tính năng / giao-dien: làm lại màn đầu, màn ván đấu và cột phân tích theo cách bày của chess.com; phong cấp chọn ngay trên bàn
+- Quyết định: [[quan-co-va-ban-co]] — thay quân tự vẽ bằng bốn bộ SVG có giấy phép mở; vẽ quân ra ảnh trước, mỗi lần vẽ bàn từ 19 ms xuống 2 ms
+- Quyết định: [[mau-giao-dien]] — nền xám nâu, nút xanh lá theo bàn cờ; sửa chữ đen trong Cài đặt và các hộp thoại khi để nền tối
+- Tính năng / ban-co: hai người chơi chọn được thời gian; thanh người chơi có quân đã ăn và điểm chênh lệch
+- Quyết định: [[dong-ho-va-di-lai]] — sáu mức thời gian dùng chung cho bot và hai người, cộng giờ cho bên vừa đi

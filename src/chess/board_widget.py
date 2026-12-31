@@ -6,23 +6,35 @@ import math
 from typing import Optional
 
 import chess
-from PySide6.QtCore import QByteArray, QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QFont, QMouseEvent, QPainter, QPen, QPolygonF
-from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QRectF, Qt, QVariantAnimation, Signal
+from PySide6.QtGui import (
+    QColor,
+    QDragEnterEvent,
+    QDropEvent,
+    QFont,
+    QMouseEvent,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QPolygonF,
+    QRadialGradient,
+)
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from src.chess.board_manager import BoardManager
+from src.chess.pieces import piece_pixmap
 from src.chess.promotion_dialog import PromotionDialog
 from src.chess.themes import (
     ANIMATION_SPEEDS,
-    BEST_MOVE_COLOR,
-    BEST_MOVE_PREVIEW,
+    ARROW_COLOR,
+    ARROW_PREVIEW_COLOR,
     BOARD_THEMES,
     CHECK_COLOR,
-    HINT_COLOR,
     LEGAL_COLOR,
+    MARK_COLOR,
+    MOVE_COLOR,
     BoardTheme,
-    build_piece_svg,
 )
 from src.data.settings import AppSettings
 
@@ -34,12 +46,7 @@ class BoardWidget(QWidget):
 
     board_changed = Signal()
     status_message = Signal(str)
-
-    CHECK_COLOR = CHECK_COLOR
-    LEGAL_DOT_COLOR = LEGAL_COLOR
-    USER_HIGHLIGHT_COLOR = HINT_COLOR
-    ARROW_COLOR = BEST_MOVE_COLOR
-    ARROW_PREVIEW_COLOR = BEST_MOVE_PREVIEW
+    flipped = Signal()
 
     def __init__(self, manager: BoardManager, settings: Optional[AppSettings] = None, parent=None) -> None:
         super().__init__(parent)
@@ -62,7 +69,8 @@ class BoardWidget(QWidget):
         self._theme: BoardTheme = BOARD_THEMES["classic_green"]
         self._piece_style: str = ""
         self._anim_duration_ms: int = 120
-        self._renderers: dict[str, QSvgRenderer] = {}
+        self._pictures: dict[str, QPixmap] = {}
+        self._pictures_key: Optional[tuple] = None
 
         self._anim_from_sq: Optional[int] = None
         self._anim_to_sq: Optional[int] = None
@@ -87,14 +95,20 @@ class BoardWidget(QWidget):
         self._theme = BOARD_THEMES.get(settings.board_theme, BOARD_THEMES["classic_green"])
         _label, duration = ANIMATION_SPEEDS.get(settings.animation_speed, ANIMATION_SPEEDS["fast"])
         self._anim_duration_ms = duration
-
-        if settings.piece_style != self._piece_style:
-            self._piece_style = settings.piece_style
-            self._renderers = {
-                sym: QSvgRenderer(QByteArray(build_piece_svg(sym, self._piece_style)))
-                for sym in ("P", "N", "B", "R", "Q", "K", "p", "n", "b", "r", "q", "k")
-            }
+        self._piece_style = settings.piece_style
         self.update()
+
+    def _prepare_pictures(self, sq: int) -> None:
+        """Drawing SVG is slow, so each piece becomes one picture that is reused.
+
+        They are only drawn again when the piece style, the square size, or the
+        scale of the screen changes.
+        """
+        key = (self._piece_style, sq, self.devicePixelRatioF())
+        if key == self._pictures_key:
+            return
+        self._pictures_key = key
+        self._pictures = {symbol: piece_pixmap(symbol, *key) for symbol in "PNBRQKpnbrqk"}
 
     def _on_anim_value(self, value: float) -> None:
         self._anim_progress = float(value)
@@ -122,6 +136,7 @@ class BoardWidget(QWidget):
     def set_flipped(self, flipped: bool) -> None:
         self._flipped = flipped
         self.update()
+        self.flipped.emit()
 
     def is_flipped(self) -> bool:
         return self._flipped
@@ -262,13 +277,14 @@ class BoardWidget(QWidget):
         painter.setBrush(color)
         painter.drawPolygon(poly)
 
-    def _board_geometry(self) -> tuple[float, float, float]:
-        """Returns (origin_x, origin_y, square_size) for centered square board."""
-        margin = 20.0
-        side = max(160.0, min(self.width(), self.height()) - 2 * margin)
-        sq = side / 8.0
-        ox = (self.width() - side) / 2.0
-        oy = (self.height() - side) / 2.0
+    def _board_geometry(self) -> tuple[int, int, int]:
+        """Returns (origin_x, origin_y, square_size) for centered square board.
+
+        The square size is a whole number, so no thin line shows between squares.
+        """
+        sq = min(self.width(), self.height()) // 8
+        ox = (self.width() - 8 * sq) // 2
+        oy = (self.height() - 8 * sq) // 2
         return ox, oy, sq
 
     def _square_to_rc(self, square: int) -> tuple[int, int]:
@@ -296,124 +312,113 @@ class BoardWidget(QWidget):
             rank_idx = 7 - row
         return chess.square(file_idx, rank_idx)
 
+    def _square_rect(self, square: int) -> QRectF:
+        ox, oy, sq = self._board_geometry()
+        row, col = self._square_to_rc(square)
+        return QRectF(ox + col * sq, oy + row * sq, sq, sq)
+
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         ox, oy, sq = self._board_geometry()
-        status = self._manager.get_status()
+        self._prepare_pictures(sq)
+
+        corners = QPainterPath()
+        corners.addRoundedRect(QRectF(ox, oy, 8 * sq, 8 * sq), 5, 5)
+        painter.setClipPath(corners)
+        self._draw_squares(painter)
+        self._draw_coordinates(painter, sq)
+        self._draw_legal_moves(painter, sq)
+        self._draw_pieces(painter, ox, oy, sq)
+
+        for from_sq, to_sq in self._arrows:
+            self._draw_arrow(painter, from_sq, to_sq, ox, oy, sq, ARROW_COLOR)
+        start, end = self._right_drag_start, self._right_drag_current
+        if start is not None and end is not None and start != end:
+            self._draw_arrow(painter, start, end, ox, oy, sq, ARROW_PREVIEW_COLOR)
+
+    def _draw_squares(self, painter: QPainter) -> None:
         last_move = self._manager.get_last_move()
-        last_squares = {last_move.from_square, last_move.to_square} if last_move else set()
+        yellow = {self._selected_square}
+        if last_move is not None:
+            yellow |= {last_move.from_square, last_move.to_square}
+        check_square = self._manager.get_status().check_square
 
-        coord_font = QFont("Segoe UI", max(8, int(sq * 0.17)), QFont.Weight.DemiBold)
-        painter.setFont(coord_font)
+        for square in chess.SQUARES:
+            rect = self._square_rect(square)
+            is_light = (chess.square_file(square) + chess.square_rank(square)) % 2 == 1
+            painter.fillRect(rect, self._theme.light_square if is_light else self._theme.dark_square)
+            if square in yellow:
+                painter.fillRect(rect, MOVE_COLOR)
+            if square in self._highlighted_squares:
+                painter.fillRect(rect, MARK_COLOR)
+            if square == check_square:
+                glow = QRadialGradient(rect.center(), rect.width() * 0.7)
+                glow.setColorAt(0.25, CHECK_COLOR)
+                glow.setColorAt(1.0, Qt.GlobalColor.transparent)
+                painter.fillRect(rect, glow)
 
-        # Draw squares & highlights
-        for row in range(8):
-            for col in range(8):
-                file_idx = 7 - col if self._flipped else col
-                rank_idx = row if self._flipped else 7 - row
-                square = chess.square(file_idx, rank_idx)
-                is_light = (file_idx + rank_idx) % 2 == 1
-
-                rect = QRectF(ox + col * sq, oy + row * sq, sq, sq)
-                painter.fillRect(rect, self._theme.light_square if is_light else self._theme.dark_square)
-
-                if square in last_squares:
-                    painter.fillRect(rect, self._theme.last_move_color)
-                if square in self._highlighted_squares:
-                    painter.fillRect(rect, self.USER_HIGHLIGHT_COLOR)
-                if square == self._selected_square:
-                    painter.fillRect(rect, self._theme.selected_color)
-                if status.check_square == square:
-                    painter.fillRect(rect, self.CHECK_COLOR)
-
-                # Rank & file labels along edges
-                label_color = self._theme.dark_square if is_light else self._theme.light_square
-                painter.setPen(label_color)
-                if col == 0:
-                    painter.drawText(
-                        rect.adjusted(3, 2, 0, 0),
-                        Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft,
-                        str(rank_idx + 1),
-                    )
-                if row == 7:
-                    painter.drawText(
-                        rect.adjusted(0, 0, -4, -2),
-                        Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight,
-                        chess.FILE_NAMES[file_idx],
-                    )
-
-        # Draw legal move indicators
-        for target_sq in self._legal_targets:
-            row, col = self._square_to_rc(target_sq)
-            rect = QRectF(ox + col * sq, oy + row * sq, sq, sq)
-            has_piece = self._manager.get_piece_at(target_sq) is not None
-            if has_piece:
-                pen = QPen(self.LEGAL_DOT_COLOR, max(3.0, sq * 0.08))
-                painter.setPen(pen)
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawEllipse(rect.adjusted(sq * 0.08, sq * 0.08, -sq * 0.08, -sq * 0.08))
-            else:
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(self.LEGAL_DOT_COLOR)
-                r = sq * 0.16
-                painter.drawEllipse(rect.center(), r, r)
-
-        # Draw static pieces
-        for square, piece in self._manager.get_board_map().items():
-            if square == self._dragging_square or square == self._anim_to_sq:
-                continue
+    def _draw_coordinates(self, painter: QPainter, sq: float) -> None:
+        """Writes ranks down the left edge and files along the bottom, inside the squares."""
+        font = QFont("Segoe UI")
+        font.setPixelSize(max(10, int(sq * 0.2)))
+        font.setWeight(QFont.Weight.Bold)
+        painter.setFont(font)
+        for square in chess.SQUARES:
             row, col = self._square_to_rc(square)
-            rect = QRectF(ox + col * sq, oy + row * sq, sq, sq).adjusted(
-                sq * 0.06, sq * 0.06, -sq * 0.06, -sq * 0.06
-            )
-            self._renderers[piece.symbol()].render(painter, rect)
+            if col != 0 and row != 7:
+                continue
+            on_light = (row + col) % 2 == 0
+            painter.setPen(self._theme.dark_square if on_light else self._theme.light_square)
+            rect = self._square_rect(square).adjusted(4, 1, -4, -1)
+            if col == 0:
+                top_left = Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft
+                painter.drawText(rect, top_left, str(chess.square_rank(square) + 1))
+            if row == 7:
+                bottom_right = Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight
+                painter.drawText(rect, bottom_right, chess.FILE_NAMES[chess.square_file(square)])
 
-        # Draw animated moving piece
-        if (
-            self._anim_from_sq is not None
-            and self._anim_to_sq is not None
-            and self._anim_piece_symbol is not None
-        ):
-            p1 = self._square_center(self._anim_from_sq, ox, oy, sq)
-            p2 = self._square_center(self._anim_to_sq, ox, oy, sq)
-            cx = p1.x() + (p2.x() - p1.x()) * self._anim_progress
-            cy = p1.y() + (p2.y() - p1.y()) * self._anim_progress
-            half = sq * 0.44
-            rect = QRectF(cx - half, cy - half, half * 2, half * 2)
-            self._renderers[self._anim_piece_symbol].render(painter, rect)
+    def _draw_legal_moves(self, painter: QPainter, sq: float) -> None:
+        """Marks an empty target with a dot, and a piece that can be taken with a ring."""
+        for target in self._legal_targets:
+            rect = self._square_rect(target)
+            if self._manager.get_piece_at(target) is None:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(LEGAL_COLOR)
+                painter.drawEllipse(rect.center(), sq * 0.17, sq * 0.17)
+            else:
+                width = sq * 0.09
+                painter.setPen(QPen(LEGAL_COLOR, width))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(rect.adjusted(width / 2, width / 2, -width / 2, -width / 2))
+        if self._drag_pos is not None:
+            under_mouse = self._pos_to_square(self._drag_pos)
+            if under_mouse is not None:
+                edge = sq * 0.05
+                painter.setPen(QPen(QColor(255, 255, 255, 200), edge))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRect(self._square_rect(under_mouse).adjusted(edge / 2, edge / 2, -edge / 2, -edge / 2))
 
-        # Draw dragged piece on top
+    def _draw_pieces(self, painter: QPainter, ox: float, oy: float, sq: float) -> None:
+        for square, piece in self._manager.get_board_map().items():
+            if square not in (self._dragging_square, self._anim_to_sq):
+                painter.drawPixmap(self._square_rect(square).topLeft(), self._pictures[piece.symbol()])
+
+        if self._anim_from_sq is not None and self._anim_to_sq is not None and self._anim_piece_symbol:
+            start = self._square_center(self._anim_from_sq, ox, oy, sq)
+            end = self._square_center(self._anim_to_sq, ox, oy, sq)
+            center = start + (end - start) * self._anim_progress
+            self._draw_piece_at(painter, self._anim_piece_symbol, center, sq)
+
         if self._dragging_square is not None and self._drag_pos is not None:
             piece = self._manager.get_piece_at(self._dragging_square)
             if piece is not None:
-                half = sq * 0.48
-                rect = QRectF(
-                    self._drag_pos.x() - half,
-                    self._drag_pos.y() - half,
-                    half * 2,
-                    half * 2,
-                )
-                self._renderers[piece.symbol()].render(painter, rect)
+                painter.setClipping(False)
+                self._draw_piece_at(painter, piece.symbol(), self._drag_pos, sq)
 
-        # Draw user-drawn arrows and active right-drag preview
-        for from_sq, to_sq in self._arrows:
-            self._draw_arrow(painter, from_sq, to_sq, ox, oy, sq, self.ARROW_COLOR)
-        if (
-            self._right_drag_start is not None
-            and self._right_drag_current is not None
-            and self._right_drag_start != self._right_drag_current
-        ):
-            self._draw_arrow(
-                painter,
-                self._right_drag_start,
-                self._right_drag_current,
-                ox,
-                oy,
-                sq,
-                self.ARROW_PREVIEW_COLOR,
-            )
+    def _draw_piece_at(self, painter: QPainter, symbol: str, center: QPointF, sq: int) -> None:
+        painter.drawPixmap(center - QPointF(sq / 2, sq / 2), self._pictures[symbol])
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if self._editor and event.mimeData().hasFormat(PIECE_MIME):
@@ -585,8 +590,7 @@ class BoardWidget(QWidget):
     def _attempt_move(self, from_sq: int, to_sq: int, animate: bool = True) -> None:
         promotion: Optional[int] = None
         if self._manager.is_promotion_move(from_sq, to_sq):
-            is_white = self._manager.get_status().turn == "white"
-            dialog = PromotionDialog(is_white=is_white, parent=self)
+            dialog = self._promotion_dialog(to_sq)
             if dialog.exec() != PromotionDialog.DialogCode.Accepted:
                 self.clear_selection()
                 return
@@ -604,3 +608,14 @@ class BoardWidget(QWidget):
         if animate and moved_piece is not None:
             self.start_move_animation(from_sq, to_sq, moved_piece.symbol())
         self.board_changed.emit()
+
+    def _promotion_dialog(self, square: int) -> PromotionDialog:
+        """Opens over the promotion square, and grows into the board from there."""
+        rect = self._square_rect(square).toRect()
+        dialog = PromotionDialog(self._manager.board.turn, self._piece_style, rect.width(), parent=self)
+        dialog.adjustSize()
+        corner = rect.topLeft() - QPoint(4, 4)
+        if rect.center().y() > self.height() / 2:
+            corner.setY(rect.bottom() + 5 - dialog.height())
+        dialog.move(self.mapToGlobal(corner))
+        return dialog

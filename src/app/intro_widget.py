@@ -1,13 +1,16 @@
+"""Start screen: a board on the left, and pages to choose what to do on the right."""
+
 from __future__ import annotations
 
 import random
 
 import chess
-from PySide6.QtCore import QByteArray, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QKeyEvent, QMouseEvent, QPainter, QPen, QPixmap
-from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QCheckBox,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -17,180 +20,37 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.chess.themes import build_piece_svg
+from src.chess.board_manager import BoardManager
+from src.chess.board_widget import BoardWidget
+from src.chess.icons import (
+    analysis_icon,
+    back_icon,
+    bot_icon,
+    gear_icon,
+    globe_icon,
+    graph_icon,
+    people_icon,
+    play_icon,
+    shuffle_icon,
+)
+from src.chess.pieces import piece_pixmap, svg_pixmap
+from src.chess.themes import palette
+from src.data import AppSettings
 from src.feature.offline_play.ai.difficulty import DEFAULT_DIFFICULTY_LEVEL, DIFFICULTY_PRESETS
 from src.feature.offline_play.ai.setup_dialog import BotSetup
+from src.feature.offline_play.time_control import NO_CLOCK, TIME_CONTROLS, TimeControl
 
-from src.chess.themes import palette as theme_palette
-
-
-def _pixmap(svg_markup: str, size: int) -> QPixmap:
-    renderer = QSvgRenderer(QByteArray(svg_markup.encode("utf-8")))
-    pixmap = QPixmap(size, size)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    renderer.render(painter)
-    painter.end()
-    return pixmap
-
-
-def _piece_pixmap(symbol: str, size: int) -> QPixmap:
-    renderer = QSvgRenderer(QByteArray(build_piece_svg(symbol, "classic")))
-    pixmap = QPixmap(size, size)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    renderer.render(painter)
-    painter.end()
-    return pixmap
-
-
-def _stroke(body: str, color: str) -> str:
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" '
-        f'stroke="{color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">{body}</svg>'
-    )
-
-
-def _gear(color: str) -> str:
-    return _stroke(
-        '<circle cx="24" cy="24" r="6"/>'
-        '<path d="M24 6v4M24 38v4M6 24h4M38 24h4M11 11l3 3M34 34l3 3M37 11l-3 3M14 34l-3 3"/>',
-        color,
-    )
-
-
-def _play(color: str) -> str:
-    return _stroke(
-        '<rect x="8" y="8" width="14" height="14" rx="2"/><rect x="26" y="8" width="14" height="14" rx="2"/>'
-        '<rect x="8" y="26" width="14" height="14" rx="2"/><rect x="26" y="26" width="14" height="14" rx="2"/>',
-        color,
-    )
-
-
-def _analysis(color: str) -> str:
-    return _stroke(
-        '<path d="M8 38h32"/><rect x="12" y="24" width="6" height="14" rx="1"/>'
-        '<rect x="21" y="16" width="6" height="22" rx="1"/><rect x="30" y="10" width="6" height="28" rx="1"/>',
-        color,
-    )
-
-
-def _graph(color: str) -> str:
-    return _stroke(
-        '<circle cx="14" cy="32" r="4"/><circle cx="24" cy="16" r="4"/>'
-        '<circle cx="36" cy="28" r="4"/><path d="M17 29l5-10M27 18l6 8"/>',
-        color,
-    )
-
-
-def _people(color: str) -> str:
-    return _stroke(
-        '<circle cx="17" cy="16" r="5"/><path d="M8 36c1-7 5-10 9-10s8 3 9 10"/>'
-        '<circle cx="33" cy="18" r="4"/><path d="M29 36c1-5 3-8 6-8 4 0 6 3 7 8"/>',
-        color,
-    )
-
-
-def _globe(color: str) -> str:
-    return _stroke(
-        '<circle cx="24" cy="24" r="14"/><ellipse cx="24" cy="24" rx="6" ry="14"/>'
-        '<path d="M10 24h28M12 16h24M12 32h24"/>',
-        color,
-    )
-
-
-def _bot(color: str) -> str:
-    return _stroke(
-        f'<rect x="14" y="16" width="20" height="16" rx="3"/>'
-        f'<circle cx="20" cy="24" r="1.6" fill="{color}"/>'
-        f'<circle cx="28" cy="24" r="1.6" fill="{color}"/>'
-        f'<path d="M24 16V10"/><circle cx="24" cy="8" r="2"/>',
-        color,
-    )
-
-
-def _shuffle(color: str) -> str:
-    return _stroke(
-        '<path d="M10 16h8l14 16h6"/><path d="M32 16h6"/><path d="M10 32h8l4-5"/>'
-        '<path d="M34 14l4 2-4 2M34 30l4 2-4 2"/>',
-        color,
-    )
-
-
-def _undo(color: str) -> str:
-    return _stroke('<path d="M18 16H12v-6"/><path d="M12 16a14 14 0 1 1-2 8"/>', color)
-
-
-def _back(color: str) -> str:
-    return _stroke('<path d="M30 12L16 24l14 12"/>', color)
-
-
-def _start(color: str) -> str:
-    return _stroke(f'<path d="M18 12l18 12-18 12z" fill="{color}"/>', color)
-
-
-def _qss(mode: str) -> str:
-    p = theme_palette(mode)
-    return f"""
-    #IntroWidget {{ background-color: {p["bg"]}; }}
-    #AppTitle {{
-        color: {p["text"]};
-        font-size: 36px;
-        font-weight: 700;
-        letter-spacing: 2px;
-        background: transparent;
-    }}
-    #ModeName {{
-        color: {p["text"]};
-        font-size: 14px;
-        font-weight: 600;
-        background: transparent;
-    }}
-    #ModeName[later="true"] {{
-        color: {p["muted"]};
-    }}
-    #IconButton, #ChoiceButton, #MiniButton {{
-        background-color: {p["surface"]};
-        border: 1px solid {p["border"]};
-        border-radius: 16px;
-        color: {p["text"]};
-        font-size: 22px;
-        font-weight: 700;
-    }}
-    #IconButton:hover, #ChoiceButton:hover, #MiniButton:hover {{
-        border: 1.5px solid {p["action"]};
-    }}
-    #ChoiceButton:checked, #MiniButton:checked {{
-        border: 2px solid {p["action"]};
-        background-color: {p["elevated"]};
-    }}
-    #EloLabel {{
-        color: {p["text"]};
-        font-size: 24px;
-        font-weight: 700;
-        background: transparent;
-    }}
-    QSlider::groove:horizontal {{
-        height: 4px;
-        background: {p["border"]};
-        border-radius: 2px;
-    }}
-    QSlider::handle:horizontal {{
-        width: 18px;
-        height: 18px;
-        margin: -8px 0;
-        border-radius: 9px;
-        background: {p["action"]};
-    }}
-    """
+HOME, PLAY, HUMAN, BOT = range(4)
 
 
 class _LevelScale(QWidget):
-    def __init__(self, levels: list[int], parent: QWidget | None = None) -> None:
-        super().__init__(parent)
+    """Marks under the slider: one per level, taller where a new group starts."""
+
+    def __init__(self, levels: list[int]) -> None:
+        super().__init__()
         self._levels = levels
-        self._color = QColor(theme_palette("light")["muted"])
-        self.setFixedSize(680, 16)
+        self._color = QColor()
+        self.setFixedHeight(16)
 
     def set_mark_color(self, color: str) -> None:
         self._color = QColor(color)
@@ -198,309 +58,298 @@ class _LevelScale(QWidget):
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         presets = [DIFFICULTY_PRESETS[level] for level in self._levels]
-        count = len(presets)
-        if count < 2:
-            painter.end()
-            return
-        usable = self.width() - 18
+        usable = self.width() - 20
         for index, preset in enumerate(presets):
             boundary = index == 0 or preset.group != presets[index - 1].group
-            pen = QPen(self._color)
-            pen.setWidth(2 if boundary else 1)
-            painter.setPen(pen)
-            x = 9 + int(index * usable / (count - 1))
+            painter.setPen(QPen(self._color, 2 if boundary else 1))
+            x = 10 + int(index * usable / (len(presets) - 1))
             painter.drawLine(x, 1, x, 14 if boundary else 8)
-        painter.end()
 
 
-class _ModeButton(QPushButton):
-    def __init__(self, icon: QIcon, title: str, later: bool = False, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("IconButton")
-        self.setToolTip(title)
+class _MenuButton(QPushButton):
+    """Wide button with a picture, a name, and one line that explains it."""
+
+    def __init__(self, draw, title: str, hint: str, ready: bool = True) -> None:
+        super().__init__()
+        self._draw = draw
+        self.setProperty("role", "menu")
+        self.setMinimumHeight(84)
+        self.setEnabled(ready)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.setFixedSize(168, 188)
-        if later:
-            self.setProperty("later", True)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 22, 12, 16)
-        layout.setSpacing(12)
         self._picture = QLabel()
-        self._picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._picture.setPixmap(icon.pixmap(QSize(52, 52)))
-        self._picture.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        layout.addWidget(self._picture)
         name = QLabel(title)
-        name.setObjectName("ModeName")
-        name.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        name.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        if later:
-            name.setProperty("later", True)
-        layout.addWidget(name)
+        name.setProperty("role", "title")
+        note = QLabel(hint)
+        note.setProperty("role", "muted")
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        text.addStretch(1)
+        text.addWidget(name)
+        text.addWidget(note)
+        text.addStretch(1)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(18, 8, 18, 8)
+        row.setSpacing(16)
+        row.addWidget(self._picture)
+        row.addLayout(text, stretch=1)
+        for label in (self._picture, name, note):
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
-    def set_glyph(self, svg: str) -> None:
-        self._picture.setPixmap(QIcon(_pixmap(svg, 56)).pixmap(QSize(52, 52)))
-
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        super().mouseReleaseEvent(event)
-        self.clearFocus()
-
-    def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            self.click()
-            return
-        super().keyPressEvent(event)
-
-
-class _IconButton(QPushButton):
-    def __init__(self, icon: QIcon | None, tip: str, size: int = 112, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("IconButton")
-        self.setToolTip(tip)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.setFixedSize(size, size)
-        if icon is not None:
-            self.setIcon(icon)
-            self.setIconSize(QSize(52, 52))
-
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        super().mouseReleaseEvent(event)
-        self.clearFocus()
-
-    def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            self.click()
-            return
-        super().keyPressEvent(event)
-
-
-def _choice(icon: QIcon | None, tip: str, text: str = "") -> QPushButton:
-    button = QPushButton(text)
-    button.setObjectName("ChoiceButton")
-    button.setToolTip(tip)
-    button.setCheckable(True)
-    button.setCursor(Qt.CursorShape.PointingHandCursor)
-    button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-    button.setFixedSize(72, 72)
-    if icon is not None:
-        button.setIcon(icon)
-        button.setIconSize(QSize(40, 40))
-    return button
+    def paint_picture(self, colors: dict[str, str]) -> None:
+        ink = colors["action"] if self.isEnabled() else colors["muted"]
+        self._picture.setPixmap(svg_pixmap(self._draw(ink), 48))
 
 
 class IntroWidget(QWidget):
-    play_human_clicked = Signal()
+    play_human_clicked = Signal(object)
     play_ai_clicked = Signal(object)
     analysis_clicked = Signal()
     settings_clicked = Signal()
 
-    def __init__(self, ui_mode: str = "light", parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("IntroWidget")
+    def __init__(self, settings: AppSettings) -> None:
+        super().__init__()
+        self.setObjectName("HomePage")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self._levels = [preset.level for preset in sorted(DIFFICULTY_PRESETS.values(), key=lambda item: item.level)]
-        self._tint_modes: list[tuple[_ModeButton, object, bool]] = []
-        self._tint_icons: list[tuple[QPushButton, object, int]] = []
+        self._levels = sorted(DIFFICULTY_PRESETS)
+        self._menu_buttons: list[_MenuButton] = []
+        self._glyph_buttons: list[tuple[QPushButton, object]] = []
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
+        self._preview = BoardWidget(BoardManager(), settings=settings)
+        self._preview.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
         self._pages = QStackedWidget()
-        root.addWidget(self._pages)
-        self._pages.addWidget(self._build_home())
-        self._pages.addWidget(self._build_play())
-        self._pages.addWidget(self._build_bot())
-        self.apply_ui_mode(ui_mode)
+        for page in (self._build_home(), self._build_play(), self._build_human(), self._build_bot()):
+            self._pages.addWidget(page)
+        card = QWidget()
+        card.setObjectName("Card")
+        card.setFixedWidth(420)
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(20, 20, 20, 20)
+        card_layout.addWidget(self._pages)
+
+        root = QHBoxLayout(self)
+        root.setContentsMargins(20, 20, 20, 20)
+        root.setSpacing(20)
+        root.addWidget(self._preview, stretch=1)
+        root.addWidget(card)
+        self.apply_settings(settings)
 
     def show_home(self) -> None:
-        self._pages.setCurrentIndex(0)
+        self._open(HOME)
 
-    def apply_ui_mode(self, mode: str) -> None:
-        colors = theme_palette(mode)
-        self.setStyleSheet(_qss(mode))
-        self._settings_btn.setIcon(QIcon(_pixmap(_gear(colors["text"]), 22)))
+    def _open(self, page: int) -> None:
+        self._pages.setCurrentIndex(page)
+        self._turn_preview()
+
+    def _turn_preview(self) -> None:
+        """Shows the board from the side the user will play against the bot."""
+        plays_black = self._color_group.checkedButton().property("value") == "black"
+        self._preview.set_flipped(plays_black and self._pages.currentIndex() == BOT)
+
+    def apply_settings(self, settings: AppSettings) -> None:
+        colors = palette(settings.ui_mode)
+        self._preview.apply_settings(settings)
+        self._logo.setPixmap(piece_pixmap("N", settings.piece_style, 56))
+        self._white.setIcon(QIcon(piece_pixmap("K", settings.piece_style, 44)))
+        self._black.setIcon(QIcon(piece_pixmap("k", settings.piece_style, 44)))
         self._scale.set_mark_color(colors["muted"])
-        for button, draw, later in self._tint_modes:
-            ink = colors["muted"] if later else colors["action"]
-            button.set_glyph(draw(ink))
-        for button, draw, size in self._tint_icons:
-            button.setIcon(QIcon(_pixmap(draw(colors["action"]), size)))
-            button.setIconSize(QSize(size, size))
+        for button in self._menu_buttons:
+            button.paint_picture(colors)
+        for button, draw in self._glyph_buttons:
+            button.setIcon(QIcon(svg_pixmap(draw(colors["text"]), button.iconSize().width())))
 
     def _build_home(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(32, 24, 32, 32)
-        bar = QHBoxLayout()
-        bar.addStretch()
-        self._settings_btn = _IconButton(None, "Cài đặt", 44)
-        self._settings_btn.setObjectName("MiniButton")
-        self._settings_btn.setIconSize(QSize(22, 22))
-        self._settings_btn.clicked.connect(self.settings_clicked.emit)
-        bar.addWidget(self._settings_btn)
-        layout.addLayout(bar)
-        layout.addStretch(2)
-        title = QLabel("REALCHESS")
-        title.setObjectName("AppTitle")
-        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(title)
-        layout.addSpacing(36)
-        row = QHBoxLayout()
-        row.setSpacing(28)
-        row.addStretch(1)
-        play = self._mode_button(_play, "Play")
-        play.clicked.connect(lambda: self._pages.setCurrentIndex(1))
-        analysis = self._mode_button(_analysis, "Analysis")
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+
+        brand = QHBoxLayout()
+        self._logo = QLabel()
+        name = QLabel("REALCHESS")
+        name.setProperty("role", "brand")
+        brand.addWidget(self._logo)
+        brand.addWidget(name)
+        brand.addStretch(1)
+        brand.addWidget(self._glyph_button(gear_icon, "Cài đặt", self.settings_clicked.emit))
+        layout.addLayout(brand)
+        layout.addSpacing(12)
+
+        play = self._menu_button(play_icon, "Chơi", "Với bot, hoặc hai người một máy")
+        play.clicked.connect(lambda: self._open(PLAY))
+        analysis = self._menu_button(analysis_icon, "Phân tích", "Dựng thế cờ và xem máy gợi ý")
         analysis.clicked.connect(self.analysis_clicked.emit)
-        graph = self._mode_button(_graph, "Đồ thị", later=True)
-        row.addWidget(play)
-        row.addWidget(analysis)
-        row.addWidget(graph)
-        row.addStretch(1)
-        layout.addLayout(row)
-        layout.addStretch(3)
+        graph = self._menu_button(graph_icon, "Đồ thị khai cuộc", "Đang làm", ready=False)
+        for button in (play, analysis, graph):
+            layout.addWidget(button)
+        layout.addStretch(1)
         return page
 
     def _build_play(self) -> QWidget:
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(32, 24, 32, 32)
-        layout.addWidget(self._back_button(0), alignment=Qt.AlignmentFlag.AlignLeft)
-        layout.addStretch(2)
-        row = QHBoxLayout()
-        row.setSpacing(28)
-        row.addStretch(1)
-        online = self._mode_button(_globe, "Online", later=True)
-        people = self._mode_button(_people, "2 người")
-        people.clicked.connect(self.play_human_clicked.emit)
-        bots = self._mode_button(_bot, "Bot")
-        bots.clicked.connect(lambda: self._pages.setCurrentIndex(2))
-        row.addWidget(online)
-        row.addWidget(people)
-        row.addWidget(bots)
-        row.addStretch(1)
-        layout.addLayout(row)
-        layout.addStretch(3)
+        page, layout = self._page("Chơi", back_to=HOME)
+        bot = self._menu_button(bot_icon, "Bot", "Chọn sức cờ từ 250 đến 3200")
+        bot.clicked.connect(lambda: self._open(BOT))
+        people = self._menu_button(people_icon, "2 người", "Lần lượt đi trên cùng một máy")
+        people.clicked.connect(lambda: self._open(HUMAN))
+        online = self._menu_button(globe_icon, "Online", "Chưa làm", ready=False)
+        for button in (bot, people, online):
+            layout.addWidget(button)
+        layout.addStretch(1)
+        return page
+
+    def _build_human(self) -> QWidget:
+        page, layout = self._page("2 người", back_to=PLAY)
+        layout.addWidget(self._section("Thời gian"))
+        choices, times = self._time_choices(TimeControl(10))
+        layout.addLayout(choices)
+        layout.addStretch(1)
+        start = self._start_button()
+        start.clicked.connect(lambda: self.play_human_clicked.emit(times.checkedButton().property("value")))
+        layout.addWidget(start)
         return page
 
     def _build_bot(self) -> QWidget:
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(32, 24, 32, 32)
-        layout.addWidget(self._back_button(1), alignment=Qt.AlignmentFlag.AlignLeft)
-        layout.addStretch(1)
+        page, layout = self._page("Bot", back_to=PLAY)
 
+        layout.addWidget(self._section("Bạn cầm quân"))
         self._color_group = QButtonGroup(self)
-        self._color_group.setExclusive(True)
-        white = _choice(QIcon(_piece_pixmap("K", 40)), "Trắng")
-        white.setProperty("value", "white")
-        black = _choice(QIcon(_piece_pixmap("k", 40)), "Đen")
-        black.setProperty("value", "black")
-        random_color = _choice(None, "Ngẫu nhiên")
-        self._tint_icons.append((random_color, _shuffle, 36))
-        random_color.setProperty("value", "random")
-        white.setChecked(True)
-        layout.addLayout(self._group_row(self._color_group, (white, black, random_color)))
+        self._white = self._color_button("white", "Trắng")
+        self._black = self._color_button("black", "Đen")
+        either = self._color_button("random", "Ngẫu nhiên")
+        self._glyph_buttons.append((either, shuffle_icon))
+        self._white.setChecked(True)
+        colors = QHBoxLayout()
+        for button in (self._white, self._black, either):
+            colors.addWidget(button)
+        layout.addLayout(colors)
 
-        layout.addSpacing(18)
-        self._time_group = QButtonGroup(self)
-        self._time_group.setExclusive(True)
-        times = []
-        for minutes, tip in ((0, "Không giới hạn"), (1, "1 phút"), (5, "5 phút"), (10, "10 phút")):
-            button = _choice(None, tip, "∞" if minutes == 0 else str(minutes))
-            button.setProperty("value", minutes)
-            times.append(button)
-        times[0].setChecked(True)
-        layout.addLayout(self._group_row(self._time_group, times))
+        layout.addSpacing(8)
+        layout.addWidget(self._section("Thời gian"))
+        choices, self._bot_times = self._time_choices(NO_CLOCK)
+        layout.addLayout(choices)
 
-        layout.addSpacing(18)
-        tools = QHBoxLayout()
-        tools.addStretch(1)
-        self._undo = _choice(None, "Đi lại")
-        self._tint_icons.append((self._undo, _undo, 36))
-        self._undo.setChecked(True)
-        tools.addWidget(self._undo)
-        tools.addStretch(1)
-        layout.addLayout(tools)
-
-        layout.addSpacing(22)
+        layout.addSpacing(8)
+        strength = QHBoxLayout()
+        strength.addWidget(self._section("Sức cờ"))
+        strength.addStretch(1)
         self._elo = QLabel()
-        self._elo.setObjectName("EloLabel")
-        self._elo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self._elo)
+        self._elo.setProperty("role", "title")
+        strength.addWidget(self._elo)
+        layout.addLayout(strength)
         self._slider = QSlider(Qt.Orientation.Horizontal)
         self._slider.setRange(0, len(self._levels) - 1)
-        default_index = self._levels.index(DEFAULT_DIFFICULTY_LEVEL)
-        self._slider.setValue(default_index)
-        self._slider.setSingleStep(1)
         self._slider.setPageStep(1)
+        self._slider.setMinimumHeight(24)
         self._slider.valueChanged.connect(self._show_elo)
-        self._slider.setFixedWidth(680)
+        self._slider.setValue(self._levels.index(DEFAULT_DIFFICULTY_LEVEL))
         self._scale = _LevelScale(self._levels)
-        slider_box = QVBoxLayout()
-        slider_box.setSpacing(2)
-        slider_box.addWidget(self._slider)
-        slider_box.addWidget(self._scale)
-        slider_row = QHBoxLayout()
-        slider_row.addStretch(1)
-        slider_row.addLayout(slider_box)
-        slider_row.addStretch(1)
-        layout.addLayout(slider_row)
-        self._show_elo(default_index)
+        layout.addWidget(self._slider)
+        layout.addWidget(self._scale)
 
-        layout.addSpacing(28)
-        start = _IconButton(None, "Bắt đầu", 84)
-        self._tint_icons.append((start, _start, 48))
+        layout.addSpacing(8)
+        self._undo = QCheckBox("Cho phép đi lại")
+        self._undo.setChecked(True)
+        layout.addWidget(self._undo)
+
+        layout.addStretch(1)
+        start = self._start_button()
         start.clicked.connect(self._emit_bot)
-        layout.addWidget(start, alignment=Qt.AlignmentFlag.AlignCenter)
-        layout.addStretch(2)
+        layout.addWidget(start)
         return page
 
-    def _mode_button(self, draw, title: str, later: bool = False) -> _ModeButton:
-        button = _ModeButton(QIcon(_pixmap(draw(theme_palette("light")["action"]), 56)), title, later)
-        self._tint_modes.append((button, draw, later))
+    def _page(self, title: str, back_to: int) -> tuple[QWidget, QVBoxLayout]:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+        header = QHBoxLayout()
+        header.setSpacing(12)
+        header.addWidget(self._glyph_button(back_icon, "Quay lại", lambda: self._open(back_to)))
+        name = QLabel(title)
+        name.setProperty("role", "title")
+        header.addWidget(name, stretch=1)
+        layout.addLayout(header)
+        layout.addSpacing(8)
+        return page, layout
+
+    def _section(self, text: str) -> QLabel:
+        label = QLabel(text)
+        label.setProperty("role", "section")
+        return label
+
+    def _menu_button(self, draw, title: str, hint: str, ready: bool = True) -> _MenuButton:
+        button = _MenuButton(draw, title, hint, ready)
+        self._menu_buttons.append(button)
         return button
 
-    def _back_button(self, page: int) -> QPushButton:
-        button = _IconButton(None, "Quay lại", 44)
-        self._tint_icons.append((button, _back, 28))
-        button.setObjectName("MiniButton")
-        button.setIconSize(QSize(22, 22))
-        button.clicked.connect(lambda: self._pages.setCurrentIndex(page))
+    def _glyph_button(self, draw, tip: str, action) -> QPushButton:
+        button = QPushButton()
+        button.setProperty("role", "icon")
+        button.setToolTip(tip)
+        button.setFixedSize(40, 40)
+        button.setIconSize(QSize(24, 24))
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(lambda: action())
+        self._glyph_buttons.append((button, draw))
         return button
 
-    def _group_row(self, group: QButtonGroup, buttons: tuple[QPushButton, ...] | list[QPushButton]) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setSpacing(14)
-        row.addStretch(1)
-        for button in buttons:
+    def _color_button(self, value: str, tip: str) -> QPushButton:
+        button = QPushButton()
+        button.setCheckable(True)
+        button.setProperty("value", value)
+        button.setProperty("role", "piece")
+        button.setToolTip(tip)
+        button.setMinimumHeight(64)
+        button.setIconSize(QSize(44, 44))
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(self._turn_preview)
+        self._color_group.addButton(button)
+        return button
+
+    def _time_choices(self, chosen: TimeControl) -> tuple[QVBoxLayout, QButtonGroup]:
+        """A grid of time limits, with a line below that explains the chosen one."""
+        hint = QLabel(chosen.hint)
+        hint.setProperty("role", "muted")
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        group = QButtonGroup(self)
+        for index, time_control in enumerate(TIME_CONTROLS):
+            button = QPushButton(time_control.label)
+            button.setCheckable(True)
+            button.setChecked(time_control == chosen)
+            button.setProperty("value", time_control)
+            button.setToolTip(time_control.hint)
+            button.setMinimumHeight(48)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
             group.addButton(button)
-            row.addWidget(button)
-        row.addStretch(1)
-        return row
+            grid.addWidget(button, index // 3, index % 3)
+        group.buttonClicked.connect(lambda button: hint.setText(button.property("value").hint))
+        layout = QVBoxLayout()
+        layout.addLayout(grid)
+        layout.addWidget(hint)
+        return layout, group
+
+    def _start_button(self) -> QPushButton:
+        button = QPushButton("Bắt đầu")
+        button.setProperty("role", "primary")
+        button.setMinimumHeight(56)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        return button
 
     def _show_elo(self, index: int) -> None:
         preset = DIFFICULTY_PRESETS[self._levels[index]]
-        self._elo.setText(f"{preset.group}    {preset.elo}")
+        self._elo.setText(f"{preset.group} · {preset.elo}")
 
     def _emit_bot(self) -> None:
-        raw_color = self._color_group.checkedButton().property("value")
-        if raw_color == "white":
-            color = chess.WHITE
-        elif raw_color == "black":
-            color = chess.BLACK
-        else:
-            color = random.choice([chess.WHITE, chess.BLACK])
-        minutes = int(self._time_group.checkedButton().property("value"))
-        level = self._levels[self._slider.value()]
+        value = self._color_group.checkedButton().property("value")
+        if value == "random":
+            value = random.choice(("white", "black"))
         self.play_ai_clicked.emit(
             BotSetup(
-                human_color=color,
-                difficulty_level=level,
-                minutes=minutes,
+                human_color=chess.WHITE if value == "white" else chess.BLACK,
+                difficulty_level=self._levels[self._slider.value()],
+                time=self._bot_times.checkedButton().property("value"),
                 allow_undo=self._undo.isChecked(),
             )
         )

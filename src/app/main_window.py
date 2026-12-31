@@ -1,12 +1,15 @@
 from __future__ import annotations
 
-from PySide6.QtGui import QCloseEvent
+import chess
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QCloseEvent, QGuiApplication
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QMainWindow,
     QMessageBox,
     QStackedWidget,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -19,14 +22,15 @@ from src.feature.offline_play.ai import EngineManager, EngineService
 from src.feature.offline_play.session import PlaySession
 from src.feature.settings.theme.settings_dialog import SettingsDialog
 
+from .board_area import BoardArea
 from .intro_widget import IntroWidget
 
 
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("RealChess — Bàn cờ & Luật chuẩn")
-        self.resize(1080, 720)
+        self.setWindowTitle("RealChess")
+        self.resize(1160, 780)
 
         self.manager = BoardManager()
         self.settings = load_settings()
@@ -46,36 +50,40 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
 
-        self.home = IntroWidget(ui_mode=self.settings.ui_mode)
+        self.home = IntroWidget(self.settings)
         self.home.play_human_clicked.connect(self._on_play_human)
         self.home.play_ai_clicked.connect(self._on_play_ai)
         self.home.analysis_clicked.connect(self._on_analysis)
         self.home.settings_clicked.connect(self.open_settings)
         self.stack.addWidget(self.home)
 
+        self.board = BoardWidget(self.manager, settings=self.settings)
+        self.play = PlaySession(self)
+        self.analysis = AnalysisSession(self)
+        self.board.board_changed.connect(self.play.on_move_made)
+        self.board.board_changed.connect(self.on_board_changed)
+        self.board.status_message.connect(self.show_error)
+
+        self.board_area = BoardArea(self.board, self.play.bars[chess.WHITE], self.play.bars[chess.BLACK])
+        self.side_stack = QStackedWidget()
+        self.side_stack.addWidget(self.play.widget)
+        self.side_stack.addWidget(self.analysis.panel)
+        side_card = QWidget()
+        side_card.setObjectName("Card")
+        side_card.setFixedWidth(420)
+        QVBoxLayout(side_card).addWidget(self.side_stack)
+        side_card.layout().setContentsMargins(16, 16, 16, 16)
+
         self._game_page = QWidget()
         self._game_page.setObjectName("GamePage")
         main_layout = QHBoxLayout(self._game_page)
-        main_layout.setContentsMargins(14, 14, 14, 14)
-        main_layout.setSpacing(16)
+        main_layout.setContentsMargins(20, 14, 20, 14)
+        main_layout.setSpacing(20)
+        main_layout.addWidget(self.board_area, stretch=1)
+        main_layout.addWidget(side_card)
         self.stack.addWidget(self._game_page)
 
-        self.board = BoardWidget(self.manager, settings=self.settings)
-        self.board.board_changed.connect(self.on_board_changed)
-        self.board.status_message.connect(self.show_error)
-        main_layout.addWidget(self.board, stretch=3)
-
-        self.side_stack = QStackedWidget()
-        main_layout.addWidget(self.side_stack, stretch=2)
-
-        self.play = PlaySession(self)
-        self.analysis = AnalysisSession(self)
-        self.side_stack.addWidget(self.play.widget)
-        self.side_stack.addWidget(self.analysis.panel)
-
-        self._apply_ui_mode(self.settings.ui_mode)
-        self.play.apply_ui_mode(self.settings.ui_mode)
-        self.analysis.apply_ui_mode(self.settings.ui_mode)
+        self._apply_all_settings(self.settings)
         self.play.refresh()
 
     def on_board_changed(self) -> None:
@@ -121,8 +129,8 @@ class MainWindow(QMainWindow):
         self.engine.shutdown()
         super().closeEvent(event)
 
-    def _on_play_human(self) -> None:
-        self.play.start_human()
+    def _on_play_human(self, time_control: object) -> None:
+        self.play.start_human(time_control)
 
     def _on_play_ai(self, choice: object) -> None:
         self.play.start_ai(choice)
@@ -143,11 +151,9 @@ class MainWindow(QMainWindow):
         self.play.on_error(message)
 
     def _apply_all_settings(self, settings: AppSettings) -> None:
-        self.board.apply_settings(settings)
-        self.home.apply_ui_mode(settings.ui_mode)
-        self.play.apply_ui_mode(settings.ui_mode)
-        self.analysis.apply_ui_mode(settings.ui_mode)
-        self._apply_ui_mode(settings.ui_mode)
-
-    def _apply_ui_mode(self, mode: str) -> None:
-        self.setStyleSheet(app_stylesheet(mode))
+        dark = settings.ui_mode == "dark"
+        scheme = Qt.ColorScheme.Dark if dark else Qt.ColorScheme.Light
+        QGuiApplication.styleHints().setColorScheme(scheme)  # title bars and system dialogs
+        self.setStyleSheet(app_stylesheet(settings.ui_mode))
+        for part in (self.board, self.home, self.play, self.analysis):
+            part.apply_settings(settings)

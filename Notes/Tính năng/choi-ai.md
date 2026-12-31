@@ -2,7 +2,7 @@
 
 Trạng thái: đã chơi được
 
-Người dùng làm được: từ Play chọn bot, rồi trên cùng màn hình chọn trắng, đen hoặc ngẫu nhiên, thời gian không giới hạn hoặc 1, 5, 10 phút, bật hoặc tắt đi lại, và một trong 25 mức Elo. Đến lượt máy thì quân người bị khóa, Stockfish nghĩ trên luồng nền, rồi bàn animate nước đi. Đi lại thì về nước gần nhất của mình. Đi lại, ván mới, hoặc về trang chủ thì hủy nước máy đang tính. Hết giờ thì ván dừng và ghi rõ ai thắng. Nạp một thế tới lượt bot thì bot đi ngay.
+Người dùng làm được: vào Chơi rồi Bot, trên cùng một trang chọn trắng, đen hoặc ngẫu nhiên, thời gian (không giới hạn, 1, 3|2, 5, 10, 15|10), bật hoặc tắt đi lại, và một trong 25 mức Elo. Đến lượt máy thì quân người bị khóa, Stockfish nghĩ trên luồng nền, cạnh tên bot hiện "đang nghĩ…", rồi quân chạy tới ô mới. Đi lại thì về nước gần nhất của mình. Đi lại, ván mới, hoặc về trang chủ thì hủy nước máy đang tính. Hết giờ thì ván dừng và ghi rõ ai thắng. Nạp một thế tới lượt bot thì bot đi ngay.
 
 Code hiện tại: `src/app/intro_widget.py`, `src/feature/offline_play/ai/difficulty.py`, `src/feature/offline_play/ai/engine_manager.py`, `src/feature/offline_play/ai/worker.py`, `src/feature/offline_play/session.py`
 
@@ -16,7 +16,6 @@ Code hiện tại: `src/app/intro_widget.py`, `src/feature/offline_play/ai/diffi
 Còn lại:
 - Phong cách chơi khác nhau
 - Gợi ý
-- Cộng giờ
 - Bot chưa nhìn đồng hồ, mỗi nước nghĩ một khoảng cố định
 
 Bản viết dài về bàn cờ dùng chung: `Lưu trữ/EXP1.md`

@@ -1,6 +1,6 @@
-# Đồng hồ và đi lại trong ván với bot
+# Đồng hồ và đi lại
 
-Ngày: 31/12/2026
+Ngày: 31/12/2026. Thêm giờ cho hai người và cộng giờ: 01/01/2027
 
 ## Đã chọn
 
@@ -10,6 +10,21 @@ Ngày: 31/12/2026
 - Hết giờ rồi thì không đi lại được. Muốn chơi tiếp thì bấm Ván mới.
 - Rời ván là dừng cả bot đang nghĩ lẫn đồng hồ, qua một hàm `stop_game`.
 - Nạp FEN hoặc PGN trong ván với bot là bắt đầu lại từ thế đó: đồng hồ đầy lại, tới lượt bot thì bot đi.
+
+## Chọn thời gian và cộng giờ
+
+Ván với bot và ván hai người dùng chung sáu mức trong `time_control.py`: không giới hạn, 1, 3 | 2, 5, 10, 15 | 10. Số trước là phút của mỗi bên. Số sau là giây được cộng sau mỗi nước.
+
+Cộng giờ để ván không thua chỉ vì hết giờ khi thế cờ đang thắng: đi mỗi nước dưới số giây đó thì đồng hồ không bao giờ cạn.
+
+Đồng hồ được xem lại năm lần mỗi giây (`_tick`), trừ vào bên tới lượt. Lúc một nước vừa đi xong thì lượt đã sang bên kia, nên `on_move_made` phải làm hai việc theo thứ tự:
+
+1. Trừ nốt khoảng từ lần xem cuối tới lúc đi, tối đa 0,2 giây, cho **bên vừa đi**. Bỏ bước này thì bên kia bị trừ oan.
+2. Cộng giờ cho bên vừa đi.
+
+Signal `board_changed` nối tới `on_move_made` trước, rồi mới tới `on_board_changed`. Đi lại, nạp FEN và ván mới không phát signal này, nên không được cộng giờ.
+
+Đi lại không trả lại thời gian đã dùng.
 
 ## Các lỗi dẫn tới lựa chọn này
 
@@ -34,5 +49,6 @@ Bot không nhìn đồng hồ. Mỗi nước nó nghĩ một khoảng cố đị
 ## Chỗ trong code
 
 - `src/chess/board_manager.py` — `declare_timeout`, `get_status`
-- `src/feature/offline_play/session.py` — `on_undo`, `_plies_to_undo`, `_tick`, `stop_game`, `_continue_from_loaded_position`
+- `src/feature/offline_play/time_control.py` — sáu mức thời gian
+- `src/feature/offline_play/session.py` — `on_undo`, `_plies_to_undo`, `_tick`, `on_move_made`, `stop_game`, `_continue_from_loaded_position`
 - `tests/test_play_session.py` — mỗi lỗi ở bảng trên có một test

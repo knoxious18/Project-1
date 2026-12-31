@@ -10,11 +10,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import chess
 import pytest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
 
 from src.app import MainWindow
+from src.app.intro_widget import HUMAN
 from src.feature.offline_play.ai import DEFAULT_DIFFICULTY_LEVEL
 from src.feature.offline_play.ai.setup_dialog import BotSetup
+from src.feature.offline_play.time_control import TimeControl
 
 BLACK_TO_MOVE = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
 
@@ -39,7 +41,7 @@ def window(tmp_path, monkeypatch):
 
 
 def _start_bot(win, human=chess.WHITE, minutes=0) -> None:
-    win.play.start_ai(BotSetup(human, DEFAULT_DIFFICULTY_LEVEL, minutes, True))
+    win.play.start_ai(BotSetup(human, DEFAULT_DIFFICULTY_LEVEL, TimeControl(minutes), True))
 
 
 def _bot_plays(win, uci: str) -> None:
@@ -51,10 +53,7 @@ def _sans(win) -> list[str]:
 
 
 def _run_out_of_time(win, color: chess.Color) -> None:
-    if color == chess.WHITE:
-        win.play._white_ms = 0
-    else:
-        win.play._black_ms = 0
+    win.play._left_ms[color] = 0
     win.play._tick()
 
 
@@ -183,3 +182,31 @@ def test_back_from_a_played_game_goes_home(window) -> None:
     window.analysis.open_game(window.manager.export_pgn())
     window.analysis.on_setup()
     assert window.stack.currentIndex() == 0
+
+
+def test_two_people_can_play_with_a_clock(window) -> None:
+    window.home._open(HUMAN)
+    page = window.home._pages.currentWidget()
+    buttons = {button.text(): button for button in page.findChildren(QPushButton)}
+    buttons["5 phút"].click()
+    buttons["Bắt đầu"].click()
+    assert window.game_mode == "human"
+    assert window.play._timer.isActive()
+    assert window.play.bars[chess.WHITE].clock.text() == "5:00"
+    _run_out_of_time(window, chess.WHITE)
+    assert "Đen thắng" in window.play._status_label.text()
+    assert window.manager.get_legal_moves_from(chess.E2) == []
+
+
+def test_each_move_gives_the_increment_to_the_player_who_moved(window) -> None:
+    window.play.start_human(TimeControl(3, 2))
+    window.board.play_uci_move("e2e4")
+    white, black = window.play._left_ms[chess.WHITE], window.play._left_ms[chess.BLACK]
+    assert 181_000 < white <= 182_000
+    assert black == 180_000
+
+
+def test_no_clock_is_shown_without_a_time_limit(window) -> None:
+    window.play.start_human()
+    assert not window.play._timer.isActive()
+    assert window.play.bars[chess.WHITE].clock.isHidden()

@@ -36,14 +36,18 @@ Cây hiện tại:
 
 ```text
 src/
-  app/                   # MainWindow và intro
-  chess/                 # BoardManager, bàn vẽ, phong cấp, màu quân
+  app/                   # MainWindow, màn đầu, chỗ xếp bàn và hai thanh người chơi
+  chess/                 # BoardManager, bàn vẽ, phong cấp, màu, hình quân, biểu tượng
   data/                  # đọc ghi settings.json
   feature/
     offline_play/
       session.py         # ván người và ván AI
+      time_control.py    # các mức thời gian
+      player_bar.py      # tên, quân đã ăn, đồng hồ
+      move_table.py      # bảng nước đi
       ai/                # Stockfish, luồng nền, các mức khó
     settings/
       theme/             # hộp cài giao diện
     analysis/            # dựng thế, hướng đi, cây nước
+assets/                  # hình quân và biểu tượng, kèm giấy phép
 ```

@@ -140,3 +140,18 @@ def test_timeout_wins_only_when_the_other_side_can_still_mate() -> None:
     bm.load_fen("4k3/8/8/8/8/8/4Q3/4K3 w - - 0 1")
     bm.declare_timeout(chess.WHITE)
     assert bm.get_status().result == "1/2-1/2"
+
+
+def test_captured_pieces_include_en_passant() -> None:
+    bm = BoardManager()
+    for uci in ("e2e4", "a7a6", "e4e5", "d7d5", "e5d6", "d8d6"):
+        bm.make_uci_move(uci)
+    assert [piece.symbol() for piece in bm.get_captured()] == ["p", "P"]
+    bm.undo_move()
+    assert [piece.symbol() for piece in bm.get_captured()] == ["p"]
+
+
+def test_material_lead_counts_points_for_white() -> None:
+    assert BoardManager().get_material_lead() == 0
+    assert BoardManager("4k3/8/8/8/8/8/P7/R3K3 w - - 0 1").get_material_lead() == 6
+    assert BoardManager("q3k3/8/8/8/8/8/8/4K3 w - - 0 1").get_material_lead() == -9
