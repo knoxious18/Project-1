@@ -25,6 +25,8 @@ class _EngineWorker(QObject):
     def __init__(self, manager: EngineManager) -> None:
         super().__init__()
         self._manager = manager
+        # Requests wait in a queue. Only this one still matters, older ones are skipped.
+        self.wanted_request: Optional[int] = None
 
     @Slot(str, int, object, object, int, int, int, int)
     def run_search(
@@ -38,6 +40,8 @@ class _EngineWorker(QObject):
         multipv: int,
         request_id: int,
     ) -> None:
+        if request_id != self.wanted_request:
+            return
         self.thinking_changed.emit(True)
         try:
             board = chess.Board(fen)
@@ -95,6 +99,8 @@ class _EngineWorker(QObject):
 
     @Slot(str, int, int, int, int)
     def run_analysis(self, fen: str, time_ms: int, multipv: int, threads: int, request_id: int) -> None:
+        if request_id != self.wanted_request:
+            return
         self.thinking_changed.emit(True)
         try:
             board = chess.Board(fen)
@@ -166,6 +172,7 @@ class EngineService(QObject):
         multipv: int = 0,
     ) -> None:
         """Queues a non-blocking AI move search on the worker thread."""
+        self._worker.wanted_request = request_id
         self._search_requested.emit(
             fen,
             difficulty_level,
@@ -185,10 +192,12 @@ class EngineService(QObject):
         multipv: int = 3,
         threads: int = 2,
     ) -> None:
+        self._worker.wanted_request = request_id
         self._analysis_requested.emit(fen, time_ms, multipv, threads, request_id)
 
     def cancel_search(self) -> None:
-        """Cancels any ongoing engine search immediately."""
+        """Cancels the running search and every search still waiting in the queue."""
+        self._worker.wanted_request = None
         self._manager.cancel_search()
 
     def shutdown(self) -> None:

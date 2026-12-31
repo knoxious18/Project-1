@@ -225,10 +225,10 @@ class EngineManager:
         multipv: int = 0,
     ) -> Optional[chess.Move]:
         """Runs a cancellable UCI search and returns the chosen move (or None if cancelled)."""
+        self._cancelled = False  # before start(): a cancel while Stockfish loads must count
         if self._engine is None:
             self.start()
 
-        self._cancelled = False
         preset, uci_opts = self.map_difficulty_to_options(difficulty_level)
         if uci_opts:
             self._engine.configure(uci_opts)
@@ -281,10 +281,10 @@ class EngineManager:
         threads: int = 0,
         on_update: Optional[Callable[[list[dict[str, Any]]], None]] = None,
     ) -> Optional[list[dict[str, Any]]]:
+        self._cancelled = False  # before start(): a cancel while Stockfish loads must count
         if self._engine is None:
             self.start()
 
-        self._cancelled = False
         full_strength: dict[str, Any] = {}
         if "UCI_LimitStrength" in self._engine.options:
             full_strength["UCI_LimitStrength"] = False
