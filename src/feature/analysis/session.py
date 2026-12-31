@@ -36,6 +36,9 @@ class AnalysisSession:
         )
         self.panel.settings_changed.connect(self.on_options)
 
+    def apply_ui_mode(self, mode: str) -> None:
+        self.panel.apply_ui_mode(mode)
+
     def invalidate(self) -> None:
         self._request += 1
 
@@ -45,7 +48,9 @@ class AnalysisSession:
         self._host.game_mode = "analysis"
         self._host.manager.reset()
         self._game.reset(self._host.manager.get_fen())
+        self._host.board.clear_selection()
         self._host.board.clear_annotations()
+        self._host.board.set_flipped(False)
         self._host.side_stack.setCurrentWidget(self.panel)
         self.panel.show_setup()
         self.apply_editor()

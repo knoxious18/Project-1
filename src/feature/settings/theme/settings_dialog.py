@@ -12,7 +12,13 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from src.chess.themes import ANIMATION_SPEEDS, BOARD_THEMES, PIECE_STYLES, UI_MODES
+from src.chess.themes import (
+    ANIMATION_SPEEDS,
+    BOARD_THEMES,
+    PIECE_STYLES,
+    UI_MODES,
+    dialog_stylesheet,
+)
 from src.data import AppSettings
 
 
@@ -26,6 +32,7 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("Cài đặt giao diện")
         self.setModal(True)
         self.setMinimumWidth(360)
+        self.setStyleSheet(dialog_stylesheet(current.ui_mode))
 
         self._initial = AppSettings(
             ui_mode=current.ui_mode,
@@ -94,7 +101,9 @@ class SettingsDialog(QDialog):
         )
 
     def _emit_live(self) -> None:
-        self.settings_applied.emit(self.current_settings())
+        chosen = self.current_settings()
+        self.setStyleSheet(dialog_stylesheet(chosen.ui_mode))
+        self.settings_applied.emit(chosen)
 
     def _on_cancel(self) -> None:
         self.settings_applied.emit(self._initial)

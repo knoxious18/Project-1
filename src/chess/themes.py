@@ -7,6 +7,100 @@ from dataclasses import dataclass
 from PySide6.QtGui import QColor
 
 
+def _tint(hex_color: str, alpha: int) -> QColor:
+    color = QColor(hex_color)
+    color.setAlpha(alpha)
+    return color
+
+
+PALETTES: dict[str, dict[str, str]] = {
+    "light": {
+        "bg": "#F5F3EC",
+        "surface": "#FFFFFF",
+        "elevated": "#F0EEE7",
+        "text": "#14263D",
+        "muted": "#526B7A",
+        "action": "#087F75",
+        "action_text": "#FFFFFF",
+        "accent": "#9A752F",
+        "border": "#DCE3E8",
+    },
+    "dark": {
+        "bg": "#0E1928",
+        "surface": "#17283B",
+        "elevated": "#20364B",
+        "text": "#F3F0E8",
+        "muted": "#AAB8C6",
+        "action": "#18A999",
+        "action_text": "#14263D",
+        "accent": "#D6A84F",
+        "border": "#2D4054",
+    },
+}
+
+SELECTED_COLOR = _tint("#2CBFAE", 155)
+LAST_MOVE_COLOR = _tint("#E5C76B", 150)
+LEGAL_COLOR = _tint("#267C59", 210)
+CHECK_COLOR = _tint("#D96C5F", 175)
+HINT_COLOR = _tint("#5A9BCB", 145)
+BEST_MOVE_COLOR = _tint("#D6A84F", 200)
+BEST_MOVE_PREVIEW = _tint("#D6A84F", 120)
+
+
+def palette(mode: str) -> dict[str, str]:
+    return PALETTES["dark" if mode == "dark" else "light"]
+
+
+def app_stylesheet(mode: str) -> str:
+    p = palette(mode)
+    return (
+        f"QMainWindow, #GamePage {{ background-color: {p['bg']}; color: {p['text']}; }}"
+        f"QLabel {{ color: {p['text']}; font-size: 14px; }}"
+        f"QPushButton {{ background-color: {p['surface']}; color: {p['text']}; "
+        f"border: 1px solid {p['border']}; border-radius: 8px; padding: 8px 16px; "
+        f"font-size: 14px; font-weight: 600; }}"
+        f"QPushButton:hover {{ border-color: {p['action']}; }}"
+        f"QPlainTextEdit, QLineEdit, QComboBox, QSpinBox, QTextEdit {{ "
+        f"background-color: {p['surface']}; color: {p['text']}; "
+        f"border: 1px solid {p['border']}; border-radius: 8px; padding: 8px; font-size: 14px; }}"
+        f"QCheckBox {{ color: {p['text']}; font-size: 14px; }}"
+    )
+
+
+def dialog_stylesheet(mode: str) -> str:
+    p = palette(mode)
+    return (
+        f"QDialog {{ background-color: {p['bg']}; color: {p['text']}; }}"
+        f"QLabel {{ color: {p['text']}; font-size: 14px; }}"
+        f"QComboBox {{ background: {p['surface']}; color: {p['text']}; "
+        f"border: 1px solid {p['border']}; border-radius: 8px; padding: 8px; }}"
+        f"QPushButton {{ background: {p['surface']}; color: {p['text']}; "
+        f"border: 1px solid {p['border']}; border-radius: 8px; padding: 8px 16px; "
+        f"font-size: 14px; font-weight: 600; }}"
+        f"QPushButton:hover {{ border-color: {p['action']}; }}"
+        f"QPushButton:default {{ background: {p['action']}; color: {p['action_text']}; border: none; }}"
+    )
+
+
+def icon_button_stylesheet(mode: str) -> str:
+    p = palette(mode)
+    return (
+        f"QPushButton {{ background: {p['elevated']}; color: {p['text']}; "
+        f"border: 1px solid {p['border']}; border-radius: 8px; }}"
+        f"QPushButton:hover {{ border-color: {p['action']}; }}"
+        f"QPushButton:checked {{ border: 2px solid {p['action']}; background: {p['surface']}; }}"
+    )
+
+
+def primary_button_stylesheet(mode: str) -> str:
+    p = palette(mode)
+    return (
+        f"QPushButton {{ background: {p['action']}; color: {p['action_text']}; "
+        f"font-size: 14px; font-weight: 600; border: none; border-radius: 8px; }}"
+        f"QPushButton:hover {{ background: {p['accent']}; color: {p['action_text']}; }}"
+    )
+
+
 @dataclass(frozen=True)
 class BoardTheme:
     """Color palette for an 8x8 chess board."""
@@ -25,32 +119,32 @@ BOARD_THEMES: dict[str, BoardTheme] = {
         name="Cổ điển (Xanh lá)",
         light_square=QColor("#EEEED2"),
         dark_square=QColor("#769656"),
-        selected_color=QColor(246, 246, 105, 190),
-        last_move_color=QColor(246, 246, 105, 120),
+        selected_color=SELECTED_COLOR,
+        last_move_color=LAST_MOVE_COLOR,
     ),
     "warm_wood": BoardTheme(
         id="warm_wood",
         name="Gỗ ấm (Wood)",
         light_square=QColor("#F0D9B5"),
         dark_square=QColor("#B58863"),
-        selected_color=QColor(255, 224, 102, 185),
-        last_move_color=QColor(205, 210, 106, 140),
+        selected_color=SELECTED_COLOR,
+        last_move_color=LAST_MOVE_COLOR,
     ),
     "ocean_blue": BoardTheme(
         id="ocean_blue",
         name="Đại dương (Xanh dương)",
         light_square=QColor("#DEE3E6"),
         dark_square=QColor("#8CA2AD"),
-        selected_color=QColor(125, 211, 252, 185),
-        last_move_color=QColor(147, 197, 253, 130),
+        selected_color=SELECTED_COLOR,
+        last_move_color=LAST_MOVE_COLOR,
     ),
     "dark_slate": BoardTheme(
         id="dark_slate",
         name="Tối hiện đại (Dark Slate)",
         light_square=QColor("#7A828C"),
         dark_square=QColor("#4A5058"),
-        selected_color=QColor(250, 204, 21, 165),
-        last_move_color=QColor(250, 204, 21, 95),
+        selected_color=SELECTED_COLOR,
+        last_move_color=LAST_MOVE_COLOR,
     ),
 }
 

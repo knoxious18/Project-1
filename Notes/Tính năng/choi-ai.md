@@ -2,9 +2,9 @@
 
 Trạng thái: đang làm
 
-Người dùng làm được: từ intro chọn chơi với AI, chọn trắng, đen hoặc ngẫu nhiên, chọn một trong 25 mức Elo (Beginner 250 đến Maximum 3200). Đến lượt máy thì quân người bị khóa, Stockfish nghĩ trên luồng nền, rồi bàn animate nước đi. Đi lại, ván mới, hoặc về trang chủ thì hủy nước máy đang tính.
+Người dùng làm được: từ Play chọn bot, rồi trên cùng màn hình chọn trắng, đen hoặc ngẫu nhiên, thời gian không giới hạn hoặc 1, 5, 10 phút, bật hoặc tắt đi lại, và một trong 25 mức Elo. Đến lượt máy thì quân người bị khóa, Stockfish nghĩ trên luồng nền, rồi bàn animate nước đi. Đi lại, ván mới, hoặc về trang chủ thì hủy nước máy đang tính. Hết giờ thì không đi tiếp.
 
-Code hiện tại: `src/feature/offline_play/ai/difficulty.py`, `src/feature/offline_play/ai/engine_manager.py`, `src/feature/offline_play/ai/worker.py`, `src/feature/offline_play/ai/setup_dialog.py`, `src/feature/offline_play/session.py`
+Code hiện tại: `src/app/intro_widget.py`, `src/feature/offline_play/ai/difficulty.py`, `src/feature/offline_play/ai/engine_manager.py`, `src/feature/offline_play/ai/worker.py`, `src/feature/offline_play/session.py`
 
 Đã chốt:
 - Gọi file thực thi Stockfish qua UCI, xem [[engine-uci]]

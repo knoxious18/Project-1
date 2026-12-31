@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 
 from src.chess.board_manager import BoardManager
 from src.chess.board_widget import BoardWidget
+from src.chess.themes import app_stylesheet
 from src.data import AppSettings, load_settings, save_settings
 from src.feature.analysis.session import AnalysisSession
 from src.feature.offline_play.ai import EngineManager, EngineService
@@ -45,12 +46,12 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
 
-        self._intro_widget = IntroWidget(ui_mode=self.settings.ui_mode)
-        self._intro_widget.play_human_clicked.connect(self._on_play_human)
-        self._intro_widget.play_ai_clicked.connect(self._on_play_ai)
-        self._intro_widget.analysis_clicked.connect(self._on_analysis)
-        self._intro_widget.settings_clicked.connect(self.open_settings)
-        self.stack.addWidget(self._intro_widget)
+        self.home = IntroWidget(ui_mode=self.settings.ui_mode)
+        self.home.play_human_clicked.connect(self._on_play_human)
+        self.home.play_ai_clicked.connect(self._on_play_ai)
+        self.home.analysis_clicked.connect(self._on_analysis)
+        self.home.settings_clicked.connect(self.open_settings)
+        self.stack.addWidget(self.home)
 
         self._game_page = QWidget()
         self._game_page.setObjectName("GamePage")
@@ -73,6 +74,8 @@ class MainWindow(QMainWindow):
         self.side_stack.addWidget(self.analysis.panel)
 
         self._apply_ui_mode(self.settings.ui_mode)
+        self.play.apply_ui_mode(self.settings.ui_mode)
+        self.analysis.apply_ui_mode(self.settings.ui_mode)
         self.play.refresh()
 
     def on_board_changed(self) -> None:
@@ -88,6 +91,7 @@ class MainWindow(QMainWindow):
         self.play.cancel_search()
         self.analysis.invalidate()
         self.board.set_editor(False)
+        self.home.show_home()
         self.stack.setCurrentIndex(0)
 
     def flip_board(self) -> None:
@@ -120,8 +124,8 @@ class MainWindow(QMainWindow):
     def _on_play_human(self) -> None:
         self.play.start_human()
 
-    def _on_play_ai(self) -> None:
-        self.play.start_ai()
+    def _on_play_ai(self, choice: object) -> None:
+        self.play.start_ai(choice)
 
     def _on_analysis(self) -> None:
         self.analysis.open_from_intro()
@@ -140,29 +144,10 @@ class MainWindow(QMainWindow):
 
     def _apply_all_settings(self, settings: AppSettings) -> None:
         self.board.apply_settings(settings)
-        self._intro_widget.apply_ui_mode(settings.ui_mode)
+        self.home.apply_ui_mode(settings.ui_mode)
+        self.play.apply_ui_mode(settings.ui_mode)
+        self.analysis.apply_ui_mode(settings.ui_mode)
         self._apply_ui_mode(settings.ui_mode)
 
     def _apply_ui_mode(self, mode: str) -> None:
-        if mode == "dark":
-            self.setStyleSheet(
-                "QMainWindow, #GamePage { background-color: #16191D; color: #F3F4F6; }"
-                "QLabel { color: #F3F4F6; }"
-                "QPushButton { background-color: #1E2329; color: #F3F4F6; "
-                "border: 1px solid #2D333B; border-radius: 6px; padding: 4px 10px; }"
-                "QPushButton:hover { border-color: #5B8C3A; }"
-                "QPlainTextEdit, QLineEdit, QComboBox, QSpinBox, QTextEdit { background-color: #1E2329; color: #F3F4F6; "
-                "border: 1px solid #2D333B; border-radius: 6px; padding: 4px; }"
-                "QCheckBox { color: #F3F4F6; }"
-            )
-        else:
-            self.setStyleSheet(
-                "QMainWindow, #GamePage { background-color: #F7F8FA; color: #111827; }"
-                "QLabel { color: #111827; }"
-                "QPushButton { background-color: #FFFFFF; color: #111827; "
-                "border: 1px solid #E5E7EB; border-radius: 6px; padding: 4px 10px; }"
-                "QPushButton:hover { border-color: #5B8C3A; }"
-                "QPlainTextEdit, QLineEdit, QComboBox, QSpinBox { background-color: #FFFFFF; color: #111827; "
-                "border: 1px solid #E5E7EB; border-radius: 6px; padding: 4px; }"
-                "QCheckBox { color: #111827; }"
-            )
+        self.setStyleSheet(app_stylesheet(mode))

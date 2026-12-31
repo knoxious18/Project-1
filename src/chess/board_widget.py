@@ -13,7 +13,17 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from src.chess.board_manager import BoardManager
 from src.chess.promotion_dialog import PromotionDialog
-from src.chess.themes import ANIMATION_SPEEDS, BOARD_THEMES, BoardTheme, build_piece_svg
+from src.chess.themes import (
+    ANIMATION_SPEEDS,
+    BEST_MOVE_COLOR,
+    BEST_MOVE_PREVIEW,
+    BOARD_THEMES,
+    CHECK_COLOR,
+    HINT_COLOR,
+    LEGAL_COLOR,
+    BoardTheme,
+    build_piece_svg,
+)
 from src.data.settings import AppSettings
 
 PIECE_MIME = "application/x-realchess-piece"
@@ -25,11 +35,11 @@ class BoardWidget(QWidget):
     board_changed = Signal()
     status_message = Signal(str)
 
-    CHECK_COLOR = QColor(235, 64, 52, 180)
-    LEGAL_DOT_COLOR = QColor(20, 20, 20, 65)
-    USER_HIGHLIGHT_COLOR = QColor(235, 97, 80, 165)
-    ARROW_COLOR = QColor(255, 170, 0, 185)
-    ARROW_PREVIEW_COLOR = QColor(255, 170, 0, 120)
+    CHECK_COLOR = CHECK_COLOR
+    LEGAL_DOT_COLOR = LEGAL_COLOR
+    USER_HIGHLIGHT_COLOR = HINT_COLOR
+    ARROW_COLOR = BEST_MOVE_COLOR
+    ARROW_PREVIEW_COLOR = BEST_MOVE_PREVIEW
 
     def __init__(self, manager: BoardManager, settings: Optional[AppSettings] = None, parent=None) -> None:
         super().__init__(parent)

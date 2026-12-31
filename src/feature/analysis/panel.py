@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
 
 from src.chess import BoardManager
 from src.chess.board_widget import PIECE_MIME
-from src.chess.themes import build_piece_svg
+from src.chess.themes import build_piece_svg, icon_button_stylesheet, palette, primary_button_stylesheet
 from src.feature.analysis.game import MoveListRow, MoveView
 
 _PIECE_ORDER = ("P", "N", "B", "R", "Q", "K", "p", "n", "b", "r", "q", "k")
@@ -53,11 +53,7 @@ _PIECE_NAMES = {
     "": "Tẩy quân",
 }
 
-_ICON_BUTTON_STYLE = (
-    "QPushButton { background: #F3F4F6; border: 1px solid #D1D5DB; border-radius: 8px; }"
-    "QPushButton:hover { border-color: #5B8C3A; }"
-    "QPushButton:checked { border: 2px solid #5B8C3A; background: #D9EFC4; }"
-)
+_ICON_BUTTON_STYLE = icon_button_stylesheet("light")
 
 _TRASH_SVG = """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
@@ -137,6 +133,7 @@ def _icon_button(markup: str, tip: str, checkable: bool = False) -> QPushButton:
     button.setToolTip(tip)
     button.setCheckable(checkable)
     button.setCursor(Qt.CursorShape.PointingHandCursor)
+    button.setProperty("svg", markup)
     button.setStyleSheet(_ICON_BUTTON_STYLE)
     return button
 
@@ -163,6 +160,7 @@ class _PieceButton(QPushButton):
         self.setFixedSize(44, 44)
         self.setIcon(_piece_icon(symbol))
         self.setIconSize(QSize(32, 32))
+        self.setProperty("role", "piece")
         self.setToolTip(_PIECE_NAMES[symbol])
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setStyleSheet(_ICON_BUTTON_STYLE)
@@ -215,6 +213,7 @@ class _LineRow(QFrame):
         badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.set_eval(str(line.get("eval", "0.00")))
         self.moves = QLabel(_pv_html(line))
+        self.moves.setProperty("role", "line")
         self.moves.setMinimumWidth(0)
         self.moves.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.moves.setTextFormat(Qt.TextFormat.RichText)
@@ -250,9 +249,9 @@ class _LineRow(QFrame):
         self.badge.setText(text)
         black_better = text.startswith("-") or text.startswith("#-")
         if black_better:
-            colors = "background: #111827; color: #F9FAFB; border: 1px solid #111827;"
+            colors = "background: #14263D; color: #F3F0E8; border: 1px solid #14263D;"
         else:
-            colors = "background: #F8FAFC; color: #111827; border: 1px solid #D1D5DB;"
+            colors = "background: #F5F3EC; color: #14263D; border: 1px solid #DCE3E8;"
         self.badge.setStyleSheet(
             f"{colors} border-radius: 6px; font-weight: 700; padding: 2px;"
         )
@@ -270,7 +269,7 @@ def _pv_html(line: dict) -> str:
             parts.append(html.escape(san_bit))
             continue
         ply += 1
-        parts.append(f'<a href="{ply}" style="color:#2563EB; text-decoration:none;">{html.escape(san_bit)}</a>')
+        parts.append(f'<a href="{ply}" style="color:#5A9BCB; text-decoration:none;">{html.escape(san_bit)}</a>')
     return " ".join(parts)
 
 
@@ -304,6 +303,8 @@ class AnalysisPanel(QWidget):
         self._line_signature: tuple = ()
         self._expanded_lines: set[int] = set()
         self._move_signature: tuple | None = None
+        self._colors = palette("light")
+        self._muted = self._colors["muted"]
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -418,7 +419,8 @@ class AnalysisPanel(QWidget):
                 widget.deleteLater()
         if not rows:
             empty = QLabel("Chưa có nước đi.")
-            empty.setStyleSheet("color: #9CA3AF; padding: 8px;")
+            empty.setProperty("role", "note")
+            empty.setStyleSheet(f"color: {self._muted}; padding: 8px;")
             self._move_layout.addWidget(empty)
         for row in rows:
             self._move_layout.addWidget(self._make_move_row(row))
@@ -485,7 +487,8 @@ class AnalysisPanel(QWidget):
         if row.kind == "pair":
             number = QLabel(row.number)
             number.setFixedWidth(32)
-            number.setStyleSheet("color: #9CA3AF;")
+            number.setProperty("role", "movenum")
+            number.setStyleSheet(f"color: {self._muted};")
             layout.addWidget(number)
             layout.addWidget(self._move_cell(row.white, column=True))
             layout.addWidget(self._move_cell(row.black, column=True))
@@ -509,14 +512,9 @@ class AnalysisPanel(QWidget):
         button.setFlat(True)
         button.setMinimumHeight(28)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.setStyleSheet(
-            "QPushButton { text-align: left; padding: 4px 8px; border-radius: 6px; }"
-            + (
-                "QPushButton { background: rgba(91, 140, 58, 0.28); font-weight: 700; }"
-                if move.current
-                else ""
-            )
-        )
+        button.setProperty("role", "move")
+        button.setProperty("current", move.current)
+        button.setStyleSheet(self._move_style(move.current))
         button.clicked.connect(lambda _checked=False, key=move.key: self.move_goto.emit(key))
         button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         button.customContextMenuRequested.connect(
@@ -651,11 +649,9 @@ class AnalysisPanel(QWidget):
 
         load = QPushButton("Tải và phân tích")
         load.setMinimumHeight(40)
-        load.setStyleSheet(
-            "QPushButton { background: #5B8C3A; color: white; font-weight: 700; "
-            "border: none; border-radius: 6px; }"
-            "QPushButton:hover { background: #6EA348; }"
-        )
+        load.setProperty("role", "primary")
+        self._load_button = load
+        load.setStyleSheet(primary_button_stylesheet("light"))
         load.clicked.connect(self._emit_load)
         layout.addWidget(load)
         layout.addStretch(1)
@@ -723,6 +719,8 @@ class AnalysisPanel(QWidget):
         move_scroll.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         move_host = QWidget()
         move_host.setMinimumWidth(0)
+        self._move_scroll = move_scroll
+        self._move_host = move_host
         self._move_layout = QVBoxLayout(move_host)
         self._move_layout.setContentsMargins(0, 8, 0, 8)
         self._move_layout.setSpacing(6)
@@ -748,6 +746,7 @@ class AnalysisPanel(QWidget):
         }
         for action in ("start", "back", "forward", "end"):
             button = QPushButton()
+            button.setProperty("svg", icons[action])
             button.setIcon(_svg_icon(icons[action], 22))
             button.setIconSize(QSize(22, 22))
             button.setMinimumHeight(42)
@@ -757,6 +756,50 @@ class AnalysisPanel(QWidget):
             button.clicked.connect(lambda _checked=False, name=action: self.nav_requested.emit(name))
             row.addWidget(button)
         layout.addLayout(row)
+
+    def _move_style(self, current: bool) -> str:
+        colors = self._colors
+        shared = (
+            "text-align: left; padding: 4px 8px; border-radius: 6px; border: none; "
+            f"color: {colors['text']};"
+        )
+        if current:
+            return (
+                f"QPushButton {{ {shared} background: {colors['action']}33; font-weight: 600; }}"
+            )
+        return (
+            f"QPushButton {{ {shared} background: transparent; }}"
+            f"QPushButton:hover {{ background: {colors['elevated']}; }}"
+        )
+
+    def apply_ui_mode(self, mode: str) -> None:
+        colors = palette(mode)
+        self._colors = colors
+        self._muted = colors["muted"]
+        icon_style = icon_button_stylesheet(mode)
+        stroke = colors["text"]
+        sheet = f"background: {colors['bg']}; border: none;"
+        self._move_scroll.setStyleSheet(f"QScrollArea {{ {sheet} }}")
+        self._move_scroll.viewport().setStyleSheet(sheet)
+        self._move_host.setStyleSheet(sheet)
+        for button in self.findChildren(QPushButton):
+            markup = button.property("svg")
+            if isinstance(markup, str):
+                button.setIcon(_svg_icon(markup.replace("#1F2937", stroke), button.iconSize().width() or 22))
+                button.setStyleSheet(icon_style)
+            elif button.property("role") == "piece":
+                button.setStyleSheet(icon_style)
+            elif button.property("role") == "move":
+                button.setStyleSheet(self._move_style(bool(button.property("current"))))
+        for label in self.findChildren(QLabel):
+            role = label.property("role")
+            if role == "movenum":
+                label.setStyleSheet(f"color: {colors['muted']};")
+            elif role == "note":
+                label.setStyleSheet(f"color: {colors['muted']}; padding: 8px;")
+            elif role == "line":
+                label.setStyleSheet(f"color: {colors['text']}; background: transparent;")
+        self._load_button.setStyleSheet(primary_button_stylesheet(mode))
 
     def use_hand(self) -> None:
         already = self._selected_symbol == "hand"

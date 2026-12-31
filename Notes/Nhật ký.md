@@ -31,3 +31,6 @@ Chỉ thêm mục mới ở cuối file. Cách viết nằm ở [[Cách ghi]]. T
 - Tính năng / phan-tich: FEN hợp lệ cập nhật bàn ngay; bỏ điểm ghi từ hướng đi
 - Quyết định: [[phan-tich-thao-tac]] — bàn tay, cây nước, và các lỗi giao diện khi làm phân tích
 - Quyết định: [[kien-truc]] — chuyển ván người, chơi AI, phân tích và phần dùng chung sang cùng một cây dọc
+- Tính năng / giao-dien: màn đầu còn ba biểu tượng; Play mới chọn online, hai người hoặc bot; thiết lập bot nằm cùng cửa sổ
+- Tính năng / giao-dien: hiện tên REALCHESS và chữ trên nút; vạch mức Elo; vào chơi là ván mới
+- Quyết định: [[mau-giao-dien]] — sáng tối cùng một bảng màu, nút xanh ngọc, vàng làm điểm nhấn, màu trạng thái trên bàn dùng chung

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import time
+
 import chess
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -15,9 +18,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.chess.themes import palette
 from src.data import save_settings
 from src.feature.offline_play.ai import DEFAULT_DIFFICULTY_LEVEL, DIFFICULTY_PRESETS
-from src.feature.offline_play.ai.setup_dialog import AiSetupDialog
+from src.feature.offline_play.ai.setup_dialog import BotSetup
 
 
 class PgnDialog(QDialog):
@@ -57,23 +61,38 @@ class PlaySession:
         self._human_color: chess.Color = chess.WHITE
         self._ai_difficulty: int = DEFAULT_DIFFICULTY_LEVEL
         self._request_id: int = 0
+        self._allow_undo = True
+        self._minutes = 0
+        self._white_ms = 0
+        self._black_ms = 0
+        self._flagged = False
+        self._last_tick = 0.0
+        self._timer = QTimer(host)
+        self._timer.setInterval(200)
+        self._timer.timeout.connect(self._tick)
 
         self.widget = QWidget()
         side_panel = QVBoxLayout(self.widget)
         side_panel.setSpacing(10)
 
+        clock_row = QHBoxLayout()
+        self._white_clock = QLabel("—")
+        self._black_clock = QLabel("—")
+        for label in (self._white_clock, self._black_clock):
+            label.setStyleSheet(self._clock_style(False))
+            clock_row.addWidget(label)
+        self._clock_host = QWidget()
+        self._clock_host.setLayout(clock_row)
+        self._clock_host.hide()
+        side_panel.addWidget(self._clock_host)
+
         self._status_label = QLabel()
         self._status_label.setWordWrap(True)
-        self._status_label.setStyleSheet(
-            "font-size: 16px; font-weight: 700; padding: 8px; "
-            "background: #23272E; color: #F8FAFC; border-radius: 6px;"
-        )
+        self._status_label.setStyleSheet(self._status_style())
         side_panel.addWidget(self._status_label)
 
         self._ai_indicator_label = QLabel()
-        self._ai_indicator_label.setStyleSheet(
-            "font-size: 13px; font-weight: 600; color: #5B8C3A; padding: 2px 4px;"
-        )
+        self._ai_indicator_label.setStyleSheet(self._thinking_style())
         self._ai_indicator_label.hide()
         side_panel.addWidget(self._ai_indicator_label)
 
@@ -82,8 +101,8 @@ class PlaySession:
         home_btn.clicked.connect(host.leave)
         new_btn = QPushButton("Ván mới")
         new_btn.clicked.connect(self.on_new_game)
-        undo_btn = QPushButton("Đi lại")
-        undo_btn.clicked.connect(self.on_undo)
+        self._undo_btn = QPushButton("Đi lại")
+        self._undo_btn.clicked.connect(self.on_undo)
         flip_btn = QPushButton("Xoay bàn cờ")
         flip_btn.clicked.connect(host.flip_board)
         settings_btn = QPushButton("⚙")
@@ -91,7 +110,7 @@ class PlaySession:
         settings_btn.setFixedWidth(40)
         settings_btn.setStyleSheet("font-size: 16px;")
         settings_btn.clicked.connect(host.open_settings)
-        for btn in (home_btn, new_btn, undo_btn, flip_btn, settings_btn):
+        for btn in (home_btn, new_btn, self._undo_btn, flip_btn, settings_btn):
             btn.setMinimumHeight(34)
             actions_row.addWidget(btn)
         side_panel.addLayout(actions_row)
@@ -119,6 +138,11 @@ class PlaySession:
         pgn_btn.clicked.connect(self._on_pgn_dialog)
         side_panel.addWidget(pgn_btn)
 
+    def apply_ui_mode(self, mode: str) -> None:
+        self._status_label.setStyleSheet(self._status_style())
+        self._ai_indicator_label.setStyleSheet(self._thinking_style())
+        self._paint_clocks()
+
     def refresh(self) -> None:
         status = self._host.manager.get_status()
         self._status_label.setText(status.outcome_text)
@@ -134,29 +158,34 @@ class PlaySession:
         self.cancel_search()
         self._host.game_mode = "human"
         self._ai_indicator_label.hide()
+        self._prepare_rules(0, True)
+        self._host.manager.reset()
+        self._host.board.clear_selection()
+        self._host.board.clear_annotations()
+        self._host.board.set_flipped(False)
         self.show_panel()
         self._host.board.set_allowed_colors(None)
+        self.refresh()
         self._host.stack.setCurrentIndex(1)
+        self._host.home.show_home()
 
-    def start_ai(self) -> None:
+    def start_ai(self, choice: BotSetup) -> None:
         if not self.ensure_engine():
             return
-        dialog = AiSetupDialog(parent=self._host)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-
-        choice = dialog.get_choice()
         self.cancel_search()
         self._host.game_mode = "ai"
         self._human_color = choice.human_color
         self._ai_difficulty = choice.difficulty_level
+        self._prepare_rules(choice.minutes, choice.allow_undo)
 
         self._host.manager.reset()
         self._host.board.clear_selection()
         self._host.board.clear_annotations()
         self._host.board.set_flipped(self._human_color == chess.BLACK)
+        self._reset_clock()
         self.show_panel()
         self._host.stack.setCurrentIndex(1)
+        self._host.home.show_home()
         self._host.on_board_changed()
 
     def ensure_engine(self) -> bool:
@@ -190,6 +219,10 @@ class PlaySession:
         self._ai_indicator_label.hide()
 
     def on_ai_board_changed(self) -> None:
+        if self._flagged:
+            self._host.board.set_allowed_colors(set())
+            self._ai_indicator_label.hide()
+            return
         status = self._host.manager.get_status()
         if status.is_game_over:
             self._host.board.set_allowed_colors(set())
@@ -209,8 +242,7 @@ class PlaySession:
             return
         if is_thinking:
             preset = DIFFICULTY_PRESETS.get(self._ai_difficulty)
-            level_name = preset.name_vi if preset else f"Mức {self._ai_difficulty}"
-            self._ai_indicator_label.setText(f"AI đang suy nghĩ... ({level_name})")
+            self._ai_indicator_label.setText(str(preset.elo) if preset else "")
             self._ai_indicator_label.show()
         else:
             self._ai_indicator_label.hide()
@@ -237,14 +269,107 @@ class PlaySession:
         self._host.manager.reset()
         self._host.board.clear_selection()
         self._host.board.clear_annotations()
+        self._reset_clock()
+        if self._host.game_mode == "human":
+            self._host.board.set_allowed_colors(None)
         self._host.on_board_changed()
 
     def on_undo(self) -> None:
+        if not self._allow_undo:
+            return
         self.cancel_search()
         self._host.manager.undo_move()
         self._host.board.clear_selection()
         self._host.board.clear_annotations()
         self._host.on_board_changed()
+
+    def _prepare_rules(self, minutes: int, allow_undo: bool) -> None:
+        self._minutes = minutes
+        self._allow_undo = allow_undo
+        self._undo_btn.setVisible(allow_undo)
+        self._reset_clock()
+
+    def _reset_clock(self) -> None:
+        self._flagged = False
+        self._timer.stop()
+        if self._minutes <= 0:
+            self._clock_host.hide()
+            return
+        self._white_ms = self._minutes * 60 * 1000
+        self._black_ms = self._white_ms
+        self._last_tick = time.monotonic()
+        self._paint_clocks()
+        self._clock_host.show()
+        self._timer.start()
+
+    def _tick(self) -> None:
+        if self._minutes <= 0 or self._flagged:
+            return
+        status = self._host.manager.get_status()
+        now = time.monotonic()
+        elapsed = int((now - self._last_tick) * 1000)
+        self._last_tick = now
+        if status.is_game_over:
+            self._timer.stop()
+            self._paint_clocks()
+            return
+        if self._host.manager.board.turn == chess.WHITE:
+            self._white_ms -= elapsed
+            remaining = self._white_ms
+        else:
+            self._black_ms -= elapsed
+            remaining = self._black_ms
+        self._paint_clocks()
+        if remaining > 0:
+            return
+        self._flagged = True
+        self._timer.stop()
+        self.cancel_search()
+        self._host.board.set_allowed_colors(set())
+
+    def _paint_clocks(self) -> None:
+        self._white_clock.setText(self._format_ms(self._white_ms))
+        self._black_clock.setText(self._format_ms(self._black_ms))
+        active = self._host.manager.board.turn
+        self._white_clock.setStyleSheet(self._clock_style(active == chess.WHITE and not self._flagged))
+        self._black_clock.setStyleSheet(self._clock_style(active == chess.BLACK and not self._flagged))
+
+    def _colors(self) -> dict[str, str]:
+        mode = getattr(self._host, "settings", None)
+        name = mode.ui_mode if mode is not None else "light"
+        return palette(name)
+
+    def _status_style(self) -> str:
+        colors = self._colors()
+        return (
+            f"font-size: 16px; font-weight: 600; padding: 8px 12px; "
+            f"background: {colors['surface']}; color: {colors['text']}; "
+            f"border: 1px solid {colors['border']}; border-radius: 8px;"
+        )
+
+    def _thinking_style(self) -> str:
+        colors = self._colors()
+        return f"font-size: 14px; font-weight: 600; color: {colors['action']}; padding: 4px;"
+
+    def _clock_style(self, active: bool) -> str:
+        colors = self._colors()
+        if active:
+            background = colors["action"]
+            color = colors["action_text"]
+            weight = "700"
+        else:
+            background = colors["elevated"]
+            color = colors["muted"]
+            weight = "500"
+        return (
+            "font-family: Consolas, monospace; font-size: 20px; "
+            f"font-weight: {weight}; color: {color}; "
+            f"padding: 8px 12px; border-radius: 8px; background: {background};"
+        )
+
+    def _format_ms(self, millis: int) -> str:
+        total = max(0, millis) // 1000
+        return f"{total // 60}:{total % 60:02d}"
 
     def _request_ai_move(self) -> None:
         self._request_id += 1
