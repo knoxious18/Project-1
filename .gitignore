@@ -29,5 +29,5 @@ Thumbs.db
 *.sqlite
 *.sqlite3
 engines/
-stockfish/*.exe
+stockfish/
 settings.json
