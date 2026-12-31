@@ -24,6 +24,8 @@ from .difficulty import (
 
 logger = logging.getLogger(__name__)
 
+MATE_SCORE = 10000  # a forced mate, written as centipawns
+
 
 def _project_root() -> Path:
     here = Path(__file__).resolve()
@@ -273,18 +275,8 @@ class EngineManager:
             candidates = [analysis.info]
         return self._play_style.select_move(board, candidates, difficulty_level)
 
-    def analyze_lines(
-        self,
-        board: chess.Board,
-        time_ms: int = 5000,
-        multipv: int = 3,
-        threads: int = 0,
-        on_update: Optional[Callable[[list[dict[str, Any]]], None]] = None,
-    ) -> Optional[list[dict[str, Any]]]:
-        self._cancelled = False  # before start(): a cancel while Stockfish loads must count
-        if self._engine is None:
-            self.start()
-
+    def _use_full_strength(self, threads: int) -> None:
+        """Undoes the weaker settings that a bot game may have left in the engine."""
         full_strength: dict[str, Any] = {}
         if "UCI_LimitStrength" in self._engine.options:
             full_strength["UCI_LimitStrength"] = False
@@ -298,6 +290,42 @@ class EngineManager:
         if full_strength:
             self._engine.configure(full_strength)
 
+    def score_position(
+        self, board: chess.Board, time_ms: int = 300, threads: int = 0
+    ) -> Optional[tuple[int, str]]:
+        """Returns centipawns from White's side and the best move (None if stopped too early)."""
+        outcome = board.outcome()
+        if outcome is not None:  # a finished game needs no search
+            return {chess.WHITE: MATE_SCORE, chess.BLACK: -MATE_SCORE, None: 0}[outcome.winner], ""
+        if self._engine is None:
+            self.start()
+        self._use_full_strength(threads)
+        analysis = self._engine.analysis(board, chess.engine.Limit(time=time_ms / 1000))
+        with self._lock:
+            self._active_analysis = analysis
+        try:
+            best = analysis.wait().move
+        finally:
+            with self._lock:
+                self._active_analysis = None
+        score = analysis.info.get("score")
+        if score is None or best is None:
+            return None
+        return score.white().score(mate_score=MATE_SCORE), best.uci()
+
+    def analyze_lines(
+        self,
+        board: chess.Board,
+        time_ms: int = 5000,
+        multipv: int = 3,
+        threads: int = 0,
+        on_update: Optional[Callable[[list[dict[str, Any]]], None]] = None,
+    ) -> Optional[list[dict[str, Any]]]:
+        self._cancelled = False  # before start(): a cancel while Stockfish loads must count
+        if self._engine is None:
+            self.start()
+
+        self._use_full_strength(threads)
         seconds = max(0.1, time_ms / 1000)
         analysis = self._engine.analysis(board, chess.engine.Limit(time=seconds), multipv=multipv)
         with self._lock:

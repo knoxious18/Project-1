@@ -6,7 +6,7 @@
 
 Phần mềm chơi và phân tích cờ vua cài trên máy, viết bằng Python. Giao diện dùng PySide6 (Qt). Luật cờ dùng thư viện `python-chess`. Bot và phân tích dùng Stockfish, một chương trình riêng chạy bên cạnh app.
 
-Ba thứ này không phải tự viết: luật cờ cơ bản, bộ não của Stockfish, và khung cửa sổ của Qt. Phần của RealChess là nối chúng lại: bàn cờ tự vẽ, ván đấu, đồng hồ, bot yếu hơn mức Stockfish cho phép, và cây nước khi phân tích.
+Ba thứ này không phải tự viết: luật cờ cơ bản, bộ não của Stockfish, và khung cửa sổ của Qt. Phần của RealChess là nối chúng lại: bàn cờ tự vẽ, ván đấu, đồng hồ, bot yếu hơn mức Stockfish cho phép, cây nước khi phân tích, và cách chấm điểm một ván.
 
 ## Từ cần biết
 
@@ -18,6 +18,8 @@ Ba thứ này không phải tự viết: luật cờ cơ bản, bộ não của 
 | Nước UCI | Cách máy đọc nước đi: ô đi rồi ô đến, `g1f3` |
 | Giao thức UCI | Bộ lệnh bằng chữ để app nói chuyện với Stockfish |
 | Centipawn | Đơn vị điểm của engine. 100 là hơn khoảng một tốt |
+| Cơ hội thắng | Điểm của engine đổi sang thang 0 đến 100. 50 là cân bằng |
+| Accuracy | Điểm chung của một bên cho cả ván, 0 đến 100 |
 | MultiPV | Xin engine nhiều hướng đi cùng lúc, không chỉ hướng tốt nhất |
 | Luồng nền | Chỗ chạy việc lâu mà cửa sổ vẫn bấm được. Trong Qt là `QThread` |
 | Signal | Cách một phần của app báo tin cho phần khác, ví dụ "bàn cờ vừa đổi" |
@@ -31,7 +33,7 @@ Ba thứ này không phải tự viết: luật cờ cơ bản, bộ não của 
 | `src/chess/themes.py`, `src/chess/pieces.py` | Mọi màu của app, hình quân cờ | Biết đang ở màn nào |
 | `src/feature/offline_play/session.py` | Điều khiển một ván: lượt của ai, đồng hồ, đi lại | Tự nghĩ nước cho bot |
 | `src/feature/offline_play/ai/` | Chạy Stockfish, chọn nước theo mức khó | Đụng vào bàn cờ |
-| `src/feature/analysis/` | Dựng thế, cây nước, các hướng đi | Dùng mức Elo của ván đấu |
+| `src/feature/analysis/` | Dựng thế, cây nước, các hướng đi, chấm điểm cả ván | Dùng mức Elo của ván đấu |
 | `src/app/main_window.py` | Mở cửa sổ, chuyển màn, chuyển tin giữa các phần | Chứa luật của từng tính năng |
 
 Vì sao chia như vậy: [[kien-truc]].
@@ -60,11 +62,18 @@ Vì sao chia như vậy: [[kien-truc]].
 3. `AnalysisSession.start` hủy lần tìm cũ và gửi thế mới cho Stockfish.
 4. Trong lúc nghĩ, kết quả về bốn lần mỗi giây. `AnalysisPanel.set_lines` vẽ lại các dòng.
 
+### Chấm điểm cả ván
+
+1. `AnalysisSession.score_game` lấy mọi thế trên dòng chính chưa có điểm và gửi một lần sang luồng nền.
+2. `run_scoring` hỏi Stockfish từng thế, mỗi thế 0,3 giây. Xong thế nào báo về thế đó.
+3. `AnalysisGame.set_score` giữ điểm. `accuracy.py` đổi điểm thành cơ hội thắng, nhãn và accuracy.
+4. `ReviewBox` vẽ lại đồ thị và bảng hai bên. Chấm hết thì quay về bước 3 của phần Phân tích.
+
 ## Thứ tự đọc
 
 1. [[Ý tưởng]] để nhớ mình muốn làm gì
 2. [[ban-co]], [[choi-ai]], [[phan-tich]], [[giao-dien]] để biết đã làm tới đâu
-3. [[luat-hoa]], [[elo-duoi-1320]], [[engine-uci]], [[dong-ho-va-di-lai]], [[phan-tich-thao-tac]], [[quan-co-va-ban-co]] là các chỗ khó, nên kể khi báo cáo
+3. [[luat-hoa]], [[elo-duoi-1320]], [[engine-uci]], [[dong-ho-va-di-lai]], [[phan-tich-thao-tac]], [[cham-diem-van]], [[quan-co-va-ban-co]] là các chỗ khó, nên kể khi báo cáo
 4. [[Nhật ký]] để kể lại quá trình theo ngày
 
 ## Test đang giữ điều gì
@@ -77,8 +86,10 @@ Chạy `pytest` trước khi ghi một việc là xong.
 | `tests/test_difficulty.py` | 25 mức khó và cách chọn nước yếu |
 | `tests/test_play_session.py` | Đi lại, đồng hồ, cộng giờ, nạp thế, đưa ván sang phân tích |
 | `tests/test_look.py` | Đủ hình quân, chữ đọc được khi nền tối, phong cấp, xoay bàn |
-| `tests/test_engine_queue.py` | Bấm nhanh thì chỉ thế cuối được tính |
+| `tests/test_engine_queue.py` | Bấm nhanh thì chỉ thế cuối được tính, hủy chấm thì bỏ phần còn lại |
 | `tests/test_analysis.py`, `tests/test_analysis_game.py` | Cách viết hướng đi, cây nước và nhánh |
+| `tests/test_accuracy.py` | Công thức chấm điểm, mốc nhãn, nước máy chọn không phải lỗi |
+| `tests/test_scoring.py` | Chấm cả ván trong app: dừng, chấm nốt, lỗi engine, bấm vào đồ thị |
 | `tests/test_settings.py` | Lưu và đọc cài đặt, kể cả khi file hỏng |
 
 ## Tự hỏi trước khi gặp thầy
@@ -95,4 +106,7 @@ Trả lời được bằng lời của mình, không nhìn ghi chú, thì mới
 - Đồng hồ 3 | 2 cộng giờ cho ai, vào lúc nào? → [[dong-ho-va-di-lai]]
 - Vì sao quân cờ được vẽ ra ảnh trước, không vẽ thẳng từ SVG? → [[quan-co-va-ban-co]]
 - Lùi lại rồi đi nước khác khi phân tích thì nước cũ đi đâu? → [[phan-tich-thao-tac]]
+- Accuracy tính thế nào? Vì sao không lấy trung bình cộng là đủ? → [[cham-diem-van]]
+- Mất hai tốt lúc nào là lỗi nặng, lúc nào không sao? → [[cham-diem-van]]
+- Chấm lại cùng một ván, vì sao số có thể hơi khác? → [[cham-diem-van]]
 - Vì sao xếp code theo tính năng, không theo tầng? → [[kien-truc]]

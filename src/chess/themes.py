@@ -61,6 +61,16 @@ MARK_COLOR = _tint("#EB6150", 204)
 ARROW_COLOR = _tint("#FFAA00", 204)
 ARROW_PREVIEW_COLOR = _tint("#FFAA00", 120)
 
+# Who is better: the same two colors in the engine lines and in the graph of a game.
+WHITE_SIDE = "#FFFFFF"
+BLACK_SIDE = "#403D39"
+# Marks for bad moves: background and text.
+LABEL_COLORS: dict[str, tuple[str, str]] = {
+    "?!": ("#FBB315", "#1F1D1A"),
+    "?": ("#F18A59", "#1F1D1A"),
+    "??": ("#DC3C3D", "#FFFFFF"),
+}
+
 
 def palette(mode: str) -> dict[str, str]:
     return PALETTES["dark" if mode == "dark" else "light"]
@@ -85,7 +95,11 @@ def app_stylesheet(mode: str) -> str:
     has to write its own colors.
     """
     p = palette(mode)
-    return f"""
+    badges = "".join(
+        f'QLabel[role="badge"][label="{label}"] {{ background: {back}; color: {text}; }}\n'
+        for label, (back, text) in LABEL_COLORS.items()
+    )
+    return badges + f"""
     QMainWindow, QDialog, #GamePage, #HomePage {{ background: {p['bg']}; }}
     QWidget {{ color: {p['text']}; font-size: 14px; }}
     #Card {{ background: {p['surface']}; border-radius: 10px; }}
@@ -106,12 +120,14 @@ def app_stylesheet(mode: str) -> str:
     }}
     QLabel[role="clock"][active="true"] {{ background: {p['text']}; color: {p['bg']}; }}
     QLabel[role="captured"] {{ background: {p['tray']}; border-radius: 4px; padding: 1px 4px; }}
+    QLabel[role="badge"] {{ font-size: 12px; font-weight: 800; border-radius: 4px; }}
+    QLabel[role="accuracy"] {{ font-size: 18px; font-weight: 700; }}
     QLabel[role="eval"] {{ font-weight: 700; padding: 2px; border-radius: 4px; }}
     QLabel[role="eval"][better="white"] {{
-        background: #FFFFFF; color: #312E2B; border: 1px solid {p['border']};
+        background: {WHITE_SIDE}; color: #312E2B; border: 1px solid {p['border']};
     }}
     QLabel[role="eval"][better="black"] {{
-        background: #403D39; color: #FFFFFF; border: 1px solid #403D39;
+        background: {BLACK_SIDE}; color: #FFFFFF; border: 1px solid {BLACK_SIDE};
     }}
 
     QPushButton {{
@@ -176,6 +192,11 @@ def app_stylesheet(mode: str) -> str:
     QMenu::item:selected {{ background: {p['action']}; color: {p['action_text']}; }}
     QToolTip {{ background: {p['surface']}; color: {p['text']}; border: 1px solid {p['border']}; }}
 
+    QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
+    QScrollBar::handle:vertical {{ background: {p['border']}; border-radius: 5px; min-height: 32px; }}
+    QScrollBar::handle:vertical:hover {{ background: {p['muted']}; }}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
     QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
     QTableWidget {{
         background: transparent; alternate-background-color: {p['elevated']};

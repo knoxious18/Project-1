@@ -19,6 +19,7 @@ class _EngineWorker(QObject):
 
     move_ready = Signal(str, int)
     lines_updated = Signal(object, int)
+    position_scored = Signal(int, int, str, int)
     engine_error = Signal(str)
     thinking_changed = Signal(bool)
 
@@ -123,6 +124,28 @@ class _EngineWorker(QObject):
         finally:
             self.thinking_changed.emit(False)
 
+    @Slot(object, int, int)
+    def run_scoring(self, boards: list[chess.Board], threads: int, request_id: int) -> None:
+        """Scores one position after another and reports each one as soon as it is known."""
+        self.thinking_changed.emit(True)
+        try:
+            for index, board in enumerate(boards):
+                if request_id != self.wanted_request:
+                    return
+                found = self._manager.score_position(board, threads=threads)
+                # A stopped search still returns a score, but a shallow one. Drop it.
+                if found is None or request_id != self.wanted_request:
+                    return
+                score, best_move = found
+                self.position_scored.emit(index, score, best_move, request_id)
+        except FileNotFoundError as exc:
+            self.engine_error.emit(str(exc))
+        except Exception as exc:
+            logger.exception("Scoring the game failed")
+            self.engine_error.emit(f"Lỗi chấm ván bằng Stockfish: {exc}")
+        finally:
+            self.thinking_changed.emit(False)
+
     @Slot()
     def shutdown(self) -> None:
         self._manager.stop()
@@ -133,10 +156,12 @@ class EngineService(QObject):
 
     move_ready = Signal(str, int)
     lines_updated = Signal(object, int)
+    position_scored = Signal(int, int, str, int)
     engine_error = Signal(str)
     thinking_changed = Signal(bool)
     _search_requested = Signal(str, int, object, object, int, int, int, int)
     _analysis_requested = Signal(str, int, int, int, int)
+    _scoring_requested = Signal(object, int, int)
     _shutdown_requested = Signal()
 
     def __init__(self, manager: EngineManager, parent: Optional[QObject] = None) -> None:
@@ -148,9 +173,11 @@ class EngineService(QObject):
 
         self._search_requested.connect(self._worker.run_search)
         self._analysis_requested.connect(self._worker.run_analysis)
+        self._scoring_requested.connect(self._worker.run_scoring)
         self._shutdown_requested.connect(self._worker.shutdown)
         self._worker.move_ready.connect(self.move_ready)
         self._worker.lines_updated.connect(self.lines_updated)
+        self._worker.position_scored.connect(self.position_scored)
         self._worker.engine_error.connect(self.engine_error)
         self._worker.thinking_changed.connect(self.thinking_changed)
 
@@ -194,6 +221,11 @@ class EngineService(QObject):
     ) -> None:
         self._worker.wanted_request = request_id
         self._analysis_requested.emit(fen, time_ms, multipv, threads, request_id)
+
+    def request_scoring(self, boards: list[chess.Board], request_id: int, threads: int = 2) -> None:
+        """Queues every position of a game. position_scored answers with the index in this list."""
+        self._worker.wanted_request = request_id
+        self._scoring_requested.emit(boards, threads, request_id)
 
     def cancel_search(self) -> None:
         """Cancels the running search and every search still waiting in the queue."""

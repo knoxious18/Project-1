@@ -52,3 +52,6 @@ Chỉ thêm mục mới ở cuối file. Cách viết nằm ở [[Cách ghi]]. T
 - Quyết định: [[mau-giao-dien]] — nền xám nâu, nút xanh lá theo bàn cờ; sửa chữ đen trong Cài đặt và các hộp thoại khi để nền tối
 - Tính năng / ban-co: hai người chơi chọn được thời gian; thanh người chơi có quân đã ăn và điểm chênh lệch
 - Quyết định: [[dong-ho-va-di-lai]] — sáu mức thời gian dùng chung cho bot và hai người, cộng giờ cho bên vừa đi
+- Tính năng / phan-tich: chấm điểm cả ván, có đồ thị cơ hội thắng, accuracy hai bên và dấu lỗi trong bảng nước
+- Quyết định: [[cham-diem-van]] — công thức theo Lichess, accuracy là nửa trung bình cộng nửa trung bình điều hòa; sửa lỗi nước hay nhất ván bị gọi là lỗi nặng
+- Tính năng / phan-tich: bảng nước tự cuộn tới nước đang xem và không nhảy khi gợi ý thay đổi; ba ô tùy chọn gom vào một hàng

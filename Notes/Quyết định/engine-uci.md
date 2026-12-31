@@ -28,6 +28,8 @@ Vậy có hai lớp, mỗi lớp một việc. `wanted_request` để không ph�
 
 Đo trên máy mình, bấm nhanh ba lần: từ 5,4 giây xuống 0,4 giây. Test: `tests/test_engine_queue.py`.
 
+Chấm cả ván là một yêu cầu dài, hỏi Stockfish hàng chục thế liền nhau. Nó xem lại `wanted_request` trước mỗi thế, nên lệnh hủy có hiệu lực sau nhiều nhất một thế (0,3 giây). Xem [[cham-diem-van]].
+
 ## Còn lại và giấy phép
 
 Phong cách “thích ăn quân” hay “thích tấn công” vẫn chưa làm. `RatedPlayStyle` hiện chỉ dùng để hạ mức dưới 1320, bằng cách xin nhiều nước rồi chọn nước kém hơn.

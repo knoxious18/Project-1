@@ -32,7 +32,7 @@ Cột bên đổi bề ngang mỗi lần engine trả line mới, vì chữ dài
 
 Bấm nước trong bảng lúc đầu không đổi thế. Mã nước gửi qua tín hiệu kiểu số nguyên của Qt bị cắt, vì `id()` của Python lớn hơn số nguyên 32 bit. Phải gửi nguyên đối tượng Python, rồi mới tìm lại đúng nước.
 
-Ký hiệu `!!`, `?`, `+-` và mục xóa đánh giá đã làm theo menu của Chess.com, rồi bỏ. Không có chỗ dùng trong ván này, menu chuột phải chỉ còn bình luận, xóa nước, và đưa nhánh lên dòng chính.
+Ký hiệu `!!`, `?`, `+-` và mục xóa đánh giá đã làm theo menu của Chess.com, rồi bỏ. Không có chỗ dùng trong ván này, menu chuột phải chỉ còn bình luận, xóa nước, và đưa nhánh lên dòng chính. Từ 01/01/2027 `?!`, `?`, `??` quay lại, nhưng do máy chấm chứ không tự gắn, xem [[cham-diem-van]]. Code của danh sách ký hiệu cũ đã xóa.
 
 ## Chỗ trong code
 

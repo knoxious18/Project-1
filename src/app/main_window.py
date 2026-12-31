@@ -44,6 +44,7 @@ class MainWindow(QMainWindow):
         self.engine = EngineService(engine_mgr, parent=self)
         self.engine.move_ready.connect(self._on_ai_move_ready)
         self.engine.lines_updated.connect(self._on_analysis_lines)
+        self.engine.position_scored.connect(self._on_position_scored)
         self.engine.thinking_changed.connect(self._on_ai_thinking_changed)
         self.engine.engine_error.connect(self._on_engine_error)
 
@@ -147,7 +148,11 @@ class MainWindow(QMainWindow):
     def _on_analysis_lines(self, lines: object, request_id: int) -> None:
         self.analysis.on_lines(lines, request_id)
 
+    def _on_position_scored(self, index: int, score: int, best_move: str, request_id: int) -> None:
+        self.analysis.on_position_scored(index, score, best_move, request_id)
+
     def _on_engine_error(self, message: str) -> None:
+        self.analysis.on_engine_error()
         self.play.on_error(message)
 
     def _apply_all_settings(self, settings: AppSettings) -> None:

@@ -2,45 +2,19 @@ from __future__ import annotations
 
 import io
 from dataclasses import dataclass
+from typing import Optional
 
 import chess
 import chess.pgn
 
-GLYPHS: list[tuple[str, int]] = [
-    ("!!", 3),
-    ("!", 1),
-    ("!?", 5),
-    ("?!", 6),
-    ("?", 2),
-    ("??", 4),
-    ("□", 7),
-    ("+-", 18),
-    ("±", 16),
-    ("⩲", 14),
-    ("=", 10),
-    ("⩱", 15),
-    ("∓", 17),
-    ("-+", 19),
-    ("∞", 13),
-    ("=/∞", 44),
-    ("N", 146),
-    ("⊕", 22),
-    ("⊗", 23),
-    ("↑↑", 36),
-    ("↑", 40),
-    ("→", 136),
-    ("⇄", 132),
-]
-
-_GLYPH_NAGS = {nag for _symbol, nag in GLYPHS}
+from src.feature.analysis.accuracy import game_accuracy, lost_chance, move_label, move_points, win_chance
 
 
 @dataclass(frozen=True)
 class MoveView:
     key: int
     text: str
-    eval_text: str
-    current: bool
+    label: str
 
 
 @dataclass(frozen=True)
@@ -53,10 +27,29 @@ class MoveListRow:
     moves: tuple[MoveView, ...] = ()
 
 
+@dataclass(frozen=True)
+class ScoredPosition:
+    """One position of the main line, as the graph draws it."""
+
+    key: int
+    text: str
+    chance: Optional[float]  # White's winning chance, None until Stockfish has scored it
+    label: str
+    current: bool
+
+
+@dataclass(frozen=True)
+class SideReport:
+    accuracy: Optional[float]
+    labels: tuple[str, ...]
+
+
 class AnalysisGame:
     def __init__(self, fen: str) -> None:
-        self.evals: dict[int, str] = {}
-        self._symbols: dict[int, str] = {}
+        # Centipawns seen from White, for every position Stockfish has scored so far.
+        self.scores: dict[chess.pgn.GameNode, int] = {}
+        self._best_moves: dict[chess.pgn.GameNode, str] = {}
+        self._sans: dict[chess.pgn.GameNode, str] = {}
         self.reset(fen)
 
     def reset(self, fen: str) -> None:
@@ -64,8 +57,7 @@ class AnalysisGame:
         self.game = chess.pgn.Game()
         self.game.setup(board)
         self.node: chess.pgn.GameNode = self.game
-        self.evals.clear()
-        self._symbols.clear()
+        self._forget_scores()
 
     def load_pgn(self, pgn_text: str) -> None:
         """Takes over a played game: its moves become the main line, the cursor waits at the start."""
@@ -74,14 +66,70 @@ class AnalysisGame:
             raise ValueError("Không thể đọc dữ liệu PGN.")
         self.game = game
         self.node = game
-        self.evals.clear()
-        self._symbols.clear()
+        self._forget_scores()
 
     def clear_moves(self) -> None:
         self.game.variations.clear()
         self.node = self.game
-        self.evals.clear()
-        self._symbols.clear()
+        self._forget_scores()
+
+    def _forget_scores(self) -> None:
+        self.scores.clear()
+        self._best_moves.clear()
+        self._sans.clear()
+
+    def main_line(self) -> list[chess.pgn.GameNode]:
+        """Every position of the main line, from the start position to the last move."""
+        return [self.game, *self.game.mainline()]
+
+    def positions_to_score(self) -> list[chess.pgn.GameNode]:
+        return [node for node in self.main_line() if node not in self.scores]
+
+    def set_score(self, node: chess.pgn.GameNode, score: int, best_move: str) -> None:
+        """Stores what Stockfish thinks of a position. The position before it comes first.
+
+        A move that Stockfish itself would play is never a mistake. A lower score after it
+        only means that this short search saw less than the one before, so that one stays.
+        """
+        before = node.parent
+        if before in self.scores and node.move.uci() == self._best_moves[before]:
+            better_for_mover = max if before.turn() == chess.WHITE else min
+            score = better_for_mover(score, self.scores[before])
+        self.scores[node] = score
+        self._best_moves[node] = best_move
+
+    def lost_by(self, node: chess.pgn.GameNode) -> Optional[float]:
+        """Winning chance given away by the move that led to this position."""
+        if node not in self.scores or node.parent not in self.scores:
+            return None
+        mover = not node.turn()
+        return lost_chance(self.scores[node.parent], self.scores[node], mover)
+
+    def label(self, node: chess.pgn.GameNode) -> str:
+        lost = self.lost_by(node)
+        return "" if lost is None else move_label(lost)
+
+    def scored_positions(self) -> list[ScoredPosition]:
+        """The main line for the graph. The start position has no move, so no text."""
+        found = []
+        for node in self.main_line():
+            text = ""
+            if isinstance(node, chess.pgn.ChildNode):
+                dots = "..." if node.turn() == chess.WHITE else "."
+                text = f"{(node.ply() + 1) // 2}{dots} {self._san(node)}"
+            chance = win_chance(self.scores[node]) if node in self.scores else None
+            found.append(ScoredPosition(id(node), text, chance, self.label(node), node is self.node))
+        return found
+
+    def report(self, color: chess.Color) -> SideReport:
+        """Accuracy of one side and the labels of its bad moves, over the moves scored so far."""
+        lost = [
+            self.lost_by(node)
+            for node in self.game.mainline()
+            if node.turn() != color and self.lost_by(node) is not None
+        ]
+        labels = tuple(move_label(points) for points in lost)
+        return SideReport(game_accuracy([move_points(points) for points in lost]), labels)
 
     def root_fen(self) -> str:
         return self.game.board().fen()
@@ -94,7 +142,6 @@ class AnalysisGame:
         move = chess.Move.from_uci(uci)
         if move not in board.legal_moves:
             return False
-        self.evals.clear()
         for child in self.node.variations:
             if child.move == move:
                 self.node = child
@@ -133,14 +180,12 @@ class AnalysisGame:
                 return False
         else:
             return False
-        self.evals.clear()
         return changed
 
     def goto(self, key: int) -> bool:
         found = self.find(key)
         if found is None or found is self.node:
             return found is self.node
-        self.evals.clear()
         self.node = found
         return True
 
@@ -170,34 +215,6 @@ class AnalysisGame:
             return False
         node.comment = text.strip()
         return True
-
-    def set_glyph(self, key: int, nag: int, symbol: str) -> bool:
-        node = self.find(key)
-        if not isinstance(node, chess.pgn.ChildNode):
-            return False
-        node.nags.difference_update(_GLYPH_NAGS)
-        if nag:
-            node.nags.add(nag)
-        if symbol:
-            self._symbols[id(node)] = symbol
-        else:
-            self._symbols.pop(id(node), None)
-        return True
-
-    def clear_glyph(self, key: int) -> bool:
-        node = self.find(key)
-        if not isinstance(node, chess.pgn.ChildNode):
-            return False
-        node.nags.difference_update(_GLYPH_NAGS)
-        self._symbols.pop(id(node), None)
-        return True
-
-    def set_eval(self, text: str) -> None:
-        if isinstance(self.node, chess.pgn.ChildNode):
-            self.evals[id(self.node)] = text
-
-    def clear_evals(self) -> None:
-        self.evals.clear()
 
     def find(self, key: int) -> chess.pgn.GameNode | None:
         found: list[chess.pgn.GameNode] = []
@@ -304,19 +321,16 @@ class AnalysisGame:
         return rows
 
     def _view(self, node: chess.pgn.ChildNode, prefix: str, show_notes: bool) -> MoveView:
-        text = f"{prefix}{node.san()}"
-        if show_notes:
-            symbol = self._symbols.get(id(node), "")
-            if symbol:
-                text += symbol
-            if node.comment:
-                text += f" {node.comment}"
-        return MoveView(
-            key=id(node),
-            text=text,
-            eval_text=self.evals.get(id(node), ""),
-            current=node is self.node,
-        )
+        text = f"{prefix}{self._san(node)}"
+        if show_notes and node.comment:
+            text += f" {node.comment}"
+        return MoveView(key=id(node), text=text, label=self.label(node))
+
+    def _san(self, node: chess.pgn.ChildNode) -> str:
+        """python-chess replays the game from move one to write a move, so each is kept."""
+        if node not in self._sans:
+            self._sans[node] = node.san()
+        return self._sans[node]
 
     def _cursor_inside(self, node: chess.pgn.GameNode) -> bool:
         current: chess.pgn.GameNode | None = self.node

@@ -1,43 +1,17 @@
 """Tests for a running game: undo, clock, loaded positions, and the way into analysis.
 
-The real window is built without a screen, and Stockfish is replaced by a list
-that only records what the app asked for.
+The window comes from conftest.py: real widgets, but no Stockfish.
 """
 
-import os
-
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
 import chess
-import pytest
-from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
+from PySide6.QtWidgets import QMessageBox, QPushButton
 
-from src.app import MainWindow
 from src.app.intro_widget import HUMAN
 from src.feature.offline_play.ai import DEFAULT_DIFFICULTY_LEVEL
 from src.feature.offline_play.ai.setup_dialog import BotSetup
 from src.feature.offline_play.time_control import TimeControl
 
 BLACK_TO_MOVE = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
-
-
-@pytest.fixture
-def window(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)  # settings.json is read from the working folder
-    app = QApplication.instance() or QApplication([])
-    win = MainWindow()
-    win.asked_moves = []
-    win.asked_lines = []
-    win.errors = []
-    monkeypatch.setattr(win.engine, "request_move", lambda **kw: win.asked_moves.append(kw))
-    monkeypatch.setattr(
-        win.engine, "request_analysis", lambda fen, request_id, **kw: win.asked_lines.append(fen)
-    )
-    monkeypatch.setattr(win.play, "ensure_engine", lambda: True)
-    monkeypatch.setattr(win, "show_error", win.errors.append)
-    yield win
-    win.close()
-    app.processEvents()
 
 
 def _start_bot(win, human=chess.WHITE, minutes=0) -> None:

@@ -24,6 +24,12 @@ class SlowManager:
         self.searched.append(board.fen())
         self._cancelled.wait(5)
 
+    def score_position(self, board, **_options) -> tuple[int, str]:
+        self.searched.append(board.fen())
+        if len(self.searched) == 2:  # the second position lasts until it is cancelled
+            self._cancelled.wait(5)
+        return 0, ""
+
     def cancel_search(self) -> None:
         self._cancelled.set()
 
@@ -66,3 +72,20 @@ def test_quick_clicks_only_analyse_the_last_position() -> None:
     assert manager.searched == [first, last]
     service.shutdown()
     app.processEvents()
+
+
+def test_cancelling_a_scoring_run_drops_the_rest_of_the_game() -> None:
+    app = QApplication.instance() or QApplication([])
+    manager = SlowManager()
+    service = EngineService(manager)
+    found: list[int] = []
+    service.position_scored.connect(lambda index, _score, _best, _request_id: found.append(index))
+    boards = [chess.Board(_fen_after(*ucis)) for ucis in ((), ("e2e4",), ("e2e4", "e7e5"))]
+
+    service.request_scoring(boards, 1)
+    assert _wait_for(lambda: len(manager.searched) == 2)
+    service.cancel_search()
+    service.shutdown()
+    app.processEvents()
+    assert manager.searched == [boards[0].fen(), boards[1].fen()]
+    assert found == [0]

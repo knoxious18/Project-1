@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import chess
+import chess.pgn
 from PySide6.QtWidgets import QFileDialog
 
 from src.data import AppSettings, save_settings
@@ -13,6 +14,8 @@ class AnalysisSession:
     def __init__(self, host) -> None:
         self._host = host
         self._request = 0
+        self._scoring_request: int | None = None
+        self._to_score: list[chess.pgn.GameNode] = []
         self._from_play = False
         self._game = AnalysisGame(chess.STARTING_FEN)
         self.panel = AnalysisPanel(host.manager)
@@ -27,6 +30,8 @@ class AnalysisSession:
         self.panel.nav_requested.connect(self.on_nav)
         self.panel.piece_selected.connect(self.apply_editor)
         self.panel.review_requested.connect(self.start)
+        self.panel.review.score_requested.connect(self.score_game)
+        self.panel.review.stop_requested.connect(self.stop_scoring)
         self.panel.line_jump.connect(self.on_jump)
         self.panel.move_goto.connect(self.on_goto)
         self.panel.move_command.connect(self.on_command)
@@ -70,6 +75,7 @@ class AnalysisSession:
         self._host.board.clear_annotations()
         self._show_panel()
         self._show_game()
+        self.score_game()
 
     def _show_panel(self) -> None:
         self._host.side_stack.setCurrentWidget(self.panel)
@@ -146,7 +152,8 @@ class AnalysisSession:
         self.panel.sync_from_board()
 
     def start(self) -> None:
-        if self._host.game_mode != "analysis" or self.panel.is_setup():
+        """Asks for the best lines of the position on the board."""
+        if self._host.game_mode != "analysis" or self.panel.is_setup() or self._is_scoring():
             return
         if not self._host.play.ensure_engine():
             return
@@ -161,6 +168,47 @@ class AnalysisSession:
             multipv=self.panel.line_count(),
             threads=self.panel.thread_count(),
         )
+
+    def _is_scoring(self) -> bool:
+        """Every other request takes a new number, so an older scoring run ends by itself."""
+        return self._scoring_request == self._request
+
+    def score_game(self) -> None:
+        """Scores the main line. Stockfish does one job at a time, so the lines wait."""
+        self._to_score = self._game.positions_to_score()
+        if not self._to_score or not self._host.play.ensure_engine():
+            return
+        self._request += 1
+        self._scoring_request = self._request
+        self.panel.clear_lines("Gợi ý nước đi hiện lại khi chấm xong.")
+        self._show_moves()
+        self._host.engine.cancel_search()
+        self._host.engine.request_scoring(
+            [node.board() for node in self._to_score],
+            self._request,
+            threads=self.panel.thread_count(),
+        )
+
+    def on_position_scored(self, index: int, score: int, best_move: str, request_id: int) -> None:
+        if request_id != self._scoring_request or not self._is_scoring():
+            return
+        self._game.set_score(self._to_score[index], score, best_move)
+        if index == len(self._to_score) - 1:
+            self.stop_scoring()
+        else:
+            self._show_moves()
+
+    def stop_scoring(self) -> None:
+        """Keeps the scores found so far and goes back to the lines of the current position."""
+        self._scoring_request = None
+        self._show_moves()
+        self.start()
+
+    def on_engine_error(self) -> None:
+        if self._is_scoring():
+            self._scoring_request = None
+            self.panel.clear_lines()
+            self._show_moves()
 
     def on_lines(self, lines: object, request_id: int) -> None:
         if request_id != self._request or self._host.game_mode != "analysis":
@@ -246,7 +294,15 @@ class AnalysisSession:
         self._host.board.set_allowed_colors(None)
         self._host.board.update()
         self._host.play.refresh()
-        self.panel.show_moves(self._game.rows(True))
+        self._show_moves()
+
+    def _show_moves(self) -> None:
+        self.panel.show_moves(self._game.rows(True), id(self._game.node))
+        self.panel.show_review(
+            self._game.scored_positions(),
+            {color: self._game.report(color) for color in chess.COLORS},
+            self._is_scoring(),
+        )
 
     def _capture_move(self) -> None:
         history = self._host.manager.get_move_history()

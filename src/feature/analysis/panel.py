@@ -5,14 +5,13 @@ import os
 from typing import Optional
 
 import chess
-from PySide6.QtCore import QByteArray, QEvent, QMimeData, QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QByteArray, QEvent, QMimeData, QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QDrag, QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QCheckBox,
     QComboBox,
-    QFormLayout,
     QFrame,
     QHBoxLayout,
     QInputDialog,
@@ -33,7 +32,8 @@ from src.chess.board_widget import PIECE_MIME
 from src.chess.pieces import DEFAULT_PIECE_STYLE, piece_pixmap, svg_pixmap
 from src.chess.themes import palette, restyle
 from src.data import AppSettings
-from src.feature.analysis.game import MoveListRow, MoveView
+from src.feature.analysis.game import MoveListRow, MoveView, ScoredPosition, SideReport
+from src.feature.analysis.review_box import ReviewBox, label_badge
 
 _PIECE_ORDER = ("P", "N", "B", "R", "Q", "K", "p", "n", "b", "r", "q", "k")
 
@@ -275,7 +275,9 @@ class AnalysisPanel(QWidget):
         self._selected_index = 0
         self._line_signature: tuple = ()
         self._expanded_lines: set[int] = set()
-        self._move_signature: tuple | None = None
+        self._rows: list[MoveListRow] | None = None
+        self._move_buttons: dict[int, QPushButton] = {}
+        self._current_key: int | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -297,6 +299,7 @@ class AnalysisPanel(QWidget):
         save_btn.clicked.connect(self.save_requested.emit)
         review_btn = QPushButton("Phân tích")
         review_btn.clicked.connect(self._on_review)
+        self._review_btn = review_btn
         for button in (new_btn, save_btn, review_btn):
             button.setMinimumHeight(34)
             bar.addWidget(button)
@@ -378,29 +381,55 @@ class AnalysisPanel(QWidget):
         self._threads_box.setValue(threads)
         self._updating = False
 
-    def show_moves(self, rows: list[MoveListRow]) -> None:
-        signature = tuple(self._row_signature(row) for row in rows)
-        if signature == self._move_signature:
-            return
-        self._move_signature = signature
+    def show_review(self, positions: list[ScoredPosition], reports: dict[chess.Color, SideReport], scoring: bool) -> None:
+        self.review.show_review(positions, reports, scoring)
+        self._review_btn.setEnabled(not scoring)  # it asks for lines, and those have to wait
+
+    def show_moves(self, rows: list[MoveListRow], current: int | None = None) -> None:
+        """Lists the game. The rows are only built again when a move or a label changed."""
+        if rows != self._rows:
+            self._rows = rows
+            self._build_moves()
+        previous, self._current_key = self._current_key, current
+        for key in (previous, current):
+            if key in self._move_buttons:
+                restyle(self._move_buttons[key], "current", key == current)
+        if current != previous:
+            QTimer.singleShot(30, self._scroll_to_current)  # new rows need a moment to get their place
+
+    def _build_moves(self) -> None:
+        self._move_buttons.clear()
         while self._move_layout.count():
             item = self._move_layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
                 widget.deleteLater()
-        if not rows:
+        if not self._rows:
             empty = QLabel("Chưa có nước đi.")
             empty.setProperty("role", "muted")
             self._move_layout.addWidget(empty)
-        for row in rows:
+        for row in self._rows:
             self._move_layout.addWidget(self._make_move_row(row))
         self._move_layout.addStretch(1)
 
-    def clear_lines(self) -> None:
+    def _scroll_to_current(self) -> None:
+        button = self._move_buttons.get(self._current_key)
+        if button is not None:
+            self._move_scroll.ensureWidgetVisible(button)
+        else:  # the start position has no button
+            self._move_scroll.verticalScrollBar().setValue(0)
+
+    def clear_lines(self, note: str = "") -> None:
         self._lines = []
         self._line_signature = ()
         self._clear_line_widgets()
+        # Keep the room of the lines, or everything below jumps each time they come back.
+        self._line_host.setMinimumHeight(self.line_count() * 31)
         self._depth.setText("")
+        if note:
+            label = QLabel(note)
+            label.setProperty("role", "muted")
+            self._line_layout.addWidget(label)
 
     def set_lines(self, lines: list[dict]) -> None:
         self._lines = list(lines)
@@ -439,20 +468,10 @@ class AnalysisPanel(QWidget):
             return
         self.settings_changed.emit(self.time_seconds(), self.line_count(), self.thread_count())
 
-    def _row_signature(self, row: MoveListRow) -> tuple:
-        return (
-            row.kind,
-            row.indent,
-            row.number,
-            None if row.white is None else (row.white.key, row.white.text, row.white.current),
-            None if row.black is None else (row.black.key, row.black.text, row.black.current),
-            tuple((move.key, move.text, move.current) for move in row.moves),
-        )
-
     def _make_move_row(self, row: MoveListRow) -> QWidget:
         host = QWidget()
         layout = QHBoxLayout(host)
-        layout.setContentsMargins(8 + row.indent * 18, 3, 8, 3)
+        layout.setContentsMargins(8 + row.indent * 18, 2, 8, 2)
         layout.setSpacing(12)
         if row.kind == "pair":
             number = QLabel(row.number)
@@ -481,13 +500,17 @@ class AnalysisPanel(QWidget):
         button.setMinimumHeight(28)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setProperty("role", "move")
-        button.setProperty("current", move.current)
+        self._move_buttons[move.key] = button
         button.clicked.connect(lambda _checked=False, key=move.key: self.move_goto.emit(key))
         button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         button.customContextMenuRequested.connect(
             lambda pos, key=move.key, source=button: self._move_menu(key, source.mapToGlobal(pos))
         )
         layout.addWidget(button)
+        if move.label:
+            layout.addWidget(label_badge(move.label))
+        if column:
+            layout.addStretch(1)
         return wrap
 
     def _move_menu(self, key: int, global_pos) -> None:
@@ -634,48 +657,54 @@ class AnalysisPanel(QWidget):
         back.clicked.connect(self.setup_requested.emit)
         title = QLabel("Phân tích")
         title.setProperty("role", "title")
+        self._depth = QLabel("")
+        self._depth.setProperty("role", "muted")
         header.addWidget(back)
         header.addWidget(title)
         header.addStretch(1)
+        header.addWidget(self._depth)
         layout.addLayout(header)
 
-        form = QFormLayout()
-        form.setContentsMargins(0, 0, 0, 0)
-        form.setSpacing(6)
+        options = QHBoxLayout()
+        options.setSpacing(6)
         self._time_box = QComboBox()
+        self._time_box.setToolTip("Thời gian tối đa cho mỗi thế cờ")
         for seconds in (1, 2, 3, 5, 10, 15, 20, 30):
             self._time_box.addItem(f"{seconds} giây", seconds)
         self._time_box.setCurrentIndex(self._time_box.findData(5))
         self._time_box.currentIndexChanged.connect(self._emit_settings)
-        form.addRow("Thời gian tối đa", self._time_box)
         self._lines_box = QComboBox()
+        self._lines_box.setToolTip("Số hướng đi hiện ra")
         for count in range(1, 6):
-            self._lines_box.addItem(str(count), count)
+            self._lines_box.addItem(f"{count} hướng đi", count)
         self._lines_box.setCurrentIndex(self._lines_box.findData(3))
         self._lines_box.currentIndexChanged.connect(self._emit_settings)
-        form.addRow("Số hướng đi", self._lines_box)
         self._threads_box = QSpinBox()
+        self._threads_box.setToolTip("Số luồng của bộ xử lý mà Stockfish được dùng")
+        self._threads_box.setSuffix(" luồng")
+        self._threads_box.lineEdit().setTextMargins(8, 0, 0, 0)
         self._threads_box.setRange(1, max(1, os.cpu_count() or 1))
         self._threads_box.setValue(2)
         self._threads_box.valueChanged.connect(self._emit_settings)
-        form.addRow("Số luồng", self._threads_box)
-        layout.addLayout(form)
-
-        meta = QHBoxLayout()
-        self._depth = QLabel("")
-        self._depth.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        meta.addStretch(1)
-        meta.addWidget(self._depth)
-        layout.addLayout(meta)
+        for box in (self._time_box, self._lines_box, self._threads_box):
+            options.addWidget(box, stretch=1)
+        layout.addLayout(options)
 
         line_host = QWidget()
+        self._line_host = line_host
         line_host.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
         self._line_layout = QVBoxLayout(line_host)
         self._line_layout.setContentsMargins(0, 0, 0, 0)
         self._line_layout.setSpacing(4)
+        self._line_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         layout.addWidget(line_host)
 
+        self.review = ReviewBox()
+        self.review.graph.position_clicked.connect(self.move_goto.emit)
+        layout.addWidget(self.review)
+
         move_scroll = QScrollArea()
+        self._move_scroll = move_scroll
         move_scroll.setWidgetResizable(True)
         move_scroll.setFrameShape(QFrame.Shape.NoFrame)
         move_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -683,8 +712,8 @@ class AnalysisPanel(QWidget):
         move_host = QWidget()
         move_host.setMinimumWidth(0)
         self._move_layout = QVBoxLayout(move_host)
-        self._move_layout.setContentsMargins(0, 8, 0, 8)
-        self._move_layout.setSpacing(6)
+        self._move_layout.setContentsMargins(0, 0, 0, 0)
+        self._move_layout.setSpacing(0)
         move_scroll.setWidget(move_host)
         layout.addWidget(move_scroll, stretch=1)
         self.show_moves([])
@@ -718,7 +747,8 @@ class AnalysisPanel(QWidget):
         layout.addLayout(row)
 
     def apply_settings(self, settings: AppSettings) -> None:
-        """Redraws the icons. Everything else follows the stylesheet of the window."""
+        """Redraws the icons and the graph. The rest follows the stylesheet of the window."""
+        self.review.graph.set_mode(settings.ui_mode)
         ink = palette(settings.ui_mode)["text"]
         for button in self.findChildren(QPushButton):
             markup = button.property("svg")

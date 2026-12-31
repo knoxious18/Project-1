@@ -59,11 +59,6 @@ def test_clicking_a_move_returns_to_that_position() -> None:
     game.play_uci("e7e5")
     e4 = game.node.parent
     assert e4 is not None
-    game.set_eval("+0.32")
-    assert game.navigate("back")
-    assert game.rows()[0].white is not None
-    assert game.rows()[0].white.eval_text == ""
-    assert game.navigate("forward")
     assert game.goto(id(e4))
     assert game.node.san() == "e4"
     assert game.fen().split()[1] == "b"
