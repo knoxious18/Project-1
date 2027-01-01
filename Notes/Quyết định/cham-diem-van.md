@@ -102,7 +102,8 @@ Trong các ván mà hai bên chênh nhau từ 3 điểm, app và chess.com chỉ
 
 Mục tiêu là tương đối giống, không phải giống hệt.
 
-- App thường cho điểm cao hơn. Trên 77 ván chấm riêng để đo, cao hơn trung bình 3 điểm. Đưa năm ván qua app thật, mỗi thế chỉ nghĩ 0,3 giây, thì cao hơn trung bình 6 điểm.
+- App thường cho điểm cao hơn. Trên 77 ván chấm riêng để đo, cao hơn trung bình 3 điểm. Đưa 11 ván qua đúng cách chấm của app, mỗi thế chỉ nghĩ 0,3 giây, thì cao hơn trung bình 5 điểm.
+- Ván ngắn dễ lệch: mỗi bên chỉ có 12 đến 18 nước thì một nhãn khác nhau đã đổi vài điểm.
 - Ván chơi rất tệ thì lệch nhiều nhất, có ván app cho 74 mà chess.com cho 52.
 - Chess.com xét cả trình độ người chơi khi tính Expected Points. Ở đây ai cũng chung một thước.
 - Chưa có Brilliant và Book. Brilliant phải nhận ra thí quân có chủ ý. Book cần dữ liệu khai cuộc, để dành cho phần đồ thị khai cuộc.
