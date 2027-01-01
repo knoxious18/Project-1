@@ -98,6 +98,26 @@ Kết quả trên 40 ván đó, tức 80 lượt chơi:
 
 Trong các ván mà hai bên chênh nhau từ 3 điểm, app và chess.com chỉ cùng một bên chơi tốt hơn ở 63 trên 68 ván.
 
+## So từng loại nước với chess.com
+
+Lấy 6 ván đã được chess.com phân tích, cộng bảng đếm của cả hai bên:
+
+| Loại | Chess.com | App |
+|---|---|---|
+| Great (chess.com tính cả Brilliant) | 16 | 19 |
+| Best và Excellent (chess.com tính cả Book) | 182 | 183 |
+| Good | 32 | 48 |
+| Inaccuracy | 32 | 33 |
+| Mistake | 27 | 17 |
+| Miss | 14 | 9 |
+| Blunder | 20 | 19 |
+
+Phần lớn các loại gần bằng nhau. Chỗ lệch rõ nhất: app xếp nhiều nước vào Good hơn, và ít Mistake, Miss hơn. Đây cũng là lý do accuracy của app thường cao hơn.
+
+Trong ván ví dụ, hai nước Great của app là 13.Nf5 và 18.Rxc6. Chess.com cũng đánh dấu đúng hai nước đó, riêng 18.Rxc6 được lên Brilliant vì là nước thí quân.
+
+Cột App lấy từ lần chấm riêng để đo, máy nghĩ kỹ hơn trong app một chút. Chess.com có vài nước không xếp loại nên tổng của họ ít hơn 5 nước.
+
 ## Còn khác chess.com ở đâu
 
 Mục tiêu là tương đối giống, không phải giống hệt.

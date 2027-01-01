@@ -58,3 +58,4 @@ Chỉ thêm mục mới ở cuối file. Cách viết nằm ở [[Cách ghi]]. T
 - Quyết định: [[cham-diem-van]] — accuracy chấm quá gắt: cùng một ván chess.com cho 80,7 còn app cho 55. Một nước hỏng kéo cả ván xuống vì trung bình điều hòa. Đổi thành trung bình cộng điểm các nhãn, thử trên 40 ván chưa dùng tới thì lệch trung bình từ 9,4 xuống 5,0
 - Quyết định: [[cham-diem-van]] — sửa chỗ ghi sai "chess.com không công bố tiêu chí": họ có công bố mốc của từng nhãn, chỉ giữ kín công thức accuracy
 - Vấn đề gặp và đã sửa: ăn lại quân bị tính là Great; nước nào cũng có nhãn làm bảng nước khựng 60 ms mỗi lần chấm, còn 11 ms; ký hiệu in đậm bị nhòe. Bảng đầy đủ ở [[cham-diem-van]]
+- Quyết định: [[cham-diem-van]] — so bảng đếm từng loại nước với chess.com trên 6 ván: Great, Best, Inaccuracy, Blunder gần bằng nhau; app ít Mistake và Miss hơn
