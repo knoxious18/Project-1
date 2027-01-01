@@ -148,8 +148,8 @@ class MainWindow(QMainWindow):
     def _on_analysis_lines(self, lines: object, request_id: int) -> None:
         self.analysis.on_lines(lines, request_id)
 
-    def _on_position_scored(self, index: int, score: int, best_move: str, request_id: int) -> None:
-        self.analysis.on_position_scored(index, score, best_move, request_id)
+    def _on_position_scored(self, index: int, found: object, request_id: int) -> None:
+        self.analysis.on_position_scored(index, found, request_id)
 
     def _on_engine_error(self, message: str) -> None:
         self.analysis.on_engine_error()

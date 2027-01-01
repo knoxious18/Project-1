@@ -386,9 +386,11 @@ class AnalysisPanel(QWidget):
         self._review_btn.setEnabled(not scoring)  # it asks for lines, and those have to wait
 
     def show_moves(self, rows: list[MoveListRow], current: int | None = None) -> None:
-        """Lists the game. The rows are only built again when a move or a label changed."""
-        if rows != self._rows:
-            self._rows = rows
+        """Lists the game. While a game is scored only the row with the new label is built again."""
+        old, self._rows = self._rows, rows
+        if old and len(old) == len(rows):
+            self._replace_rows([index for index, row in enumerate(rows) if row != old[index]], old)
+        elif old != rows:
             self._build_moves()
         previous, self._current_key = self._current_key, current
         for key in (previous, current):
@@ -411,6 +413,15 @@ class AnalysisPanel(QWidget):
         for row in self._rows:
             self._move_layout.addWidget(self._make_move_row(row))
         self._move_layout.addStretch(1)
+
+    def _replace_rows(self, changed: list[int], old: list[MoveListRow]) -> None:
+        for index in changed:  # forget the old buttons first, a move may have gone to another row
+            for move in (old[index].white, old[index].black, *old[index].moves):
+                if move is not None:
+                    self._move_buttons.pop(move.key, None)
+        for index in changed:
+            self._move_layout.takeAt(index).widget().deleteLater()
+            self._move_layout.insertWidget(index, self._make_move_row(self._rows[index]))
 
     def _scroll_to_current(self) -> None:
         button = self._move_buttons.get(self._current_key)

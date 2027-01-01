@@ -1,8 +1,18 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Optional
 
 import chess
+
+
+@dataclass(frozen=True)
+class PositionScore:
+    """What one short search says about a position. Scores are centipawns from White's side."""
+
+    score: int
+    best_move: str = ""
+    second_score: Optional[int] = None  # None when there is no second legal move
 
 
 def format_white_eval(score: Any) -> str:

@@ -19,7 +19,7 @@ class _EngineWorker(QObject):
 
     move_ready = Signal(str, int)
     lines_updated = Signal(object, int)
-    position_scored = Signal(int, int, str, int)
+    position_scored = Signal(int, object, int)
     engine_error = Signal(str)
     thinking_changed = Signal(bool)
 
@@ -136,8 +136,7 @@ class _EngineWorker(QObject):
                 # A stopped search still returns a score, but a shallow one. Drop it.
                 if found is None or request_id != self.wanted_request:
                     return
-                score, best_move = found
-                self.position_scored.emit(index, score, best_move, request_id)
+                self.position_scored.emit(index, found, request_id)
         except FileNotFoundError as exc:
             self.engine_error.emit(str(exc))
         except Exception as exc:
@@ -156,7 +155,7 @@ class EngineService(QObject):
 
     move_ready = Signal(str, int)
     lines_updated = Signal(object, int)
-    position_scored = Signal(int, int, str, int)
+    position_scored = Signal(int, object, int)
     engine_error = Signal(str)
     thinking_changed = Signal(bool)
     _search_requested = Signal(str, int, object, object, int, int, int, int)

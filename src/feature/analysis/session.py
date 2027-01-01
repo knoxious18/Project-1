@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QFileDialog
 from src.data import AppSettings, save_settings
 from src.feature.analysis.game import AnalysisGame
 from src.feature.analysis.panel import AnalysisPanel
-from src.feature.offline_play.ai.lines import position_is_analyzable
+from src.feature.offline_play.ai.lines import PositionScore, position_is_analyzable
 
 
 class AnalysisSession:
@@ -189,10 +189,10 @@ class AnalysisSession:
             threads=self.panel.thread_count(),
         )
 
-    def on_position_scored(self, index: int, score: int, best_move: str, request_id: int) -> None:
+    def on_position_scored(self, index: int, found: PositionScore, request_id: int) -> None:
         if request_id != self._scoring_request or not self._is_scoring():
             return
-        self._game.set_score(self._to_score[index], score, best_move)
+        self._game.set_score(self._to_score[index], found)
         if index == len(self._to_score) - 1:
             self.stop_scoring()
         else:

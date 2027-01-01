@@ -9,7 +9,7 @@ Phần mềm chơi và phân tích cờ vua desktop viết bằng Python. Luật
 - Hai người chơi trên một máy, đủ luật, có đồng hồ và cộng giờ, nhập xuất FEN và PGN.
 - Chơi với bot 25 mức, từ 250 đến 3200, có đồng hồ và đi lại.
 - Phân tích bằng Stockfish ngay trên máy: tự dựng thế cờ, hoặc mở cả ván vừa đánh.
-- Chấm điểm cả ván: đồ thị cơ hội thắng, accuracy hai bên, đánh dấu nước lỗi. Công thức dựa theo Lichess.
+- Chấm điểm cả ván: đồ thị cơ hội thắng, accuracy hai bên, và tám loại nước từ Great tới Blunder. Mốc phân loại theo bảng chess.com công bố.
 - Bốn màu bàn, bốn bộ quân, giao diện sáng và tối.
 
 ## Cấu trúc dự án

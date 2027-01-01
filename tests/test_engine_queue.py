@@ -10,6 +10,7 @@ import chess
 from PySide6.QtWidgets import QApplication
 
 from src.feature.offline_play.ai import EngineService
+from src.feature.offline_play.ai.lines import PositionScore
 
 
 class SlowManager:
@@ -24,11 +25,11 @@ class SlowManager:
         self.searched.append(board.fen())
         self._cancelled.wait(5)
 
-    def score_position(self, board, **_options) -> tuple[int, str]:
+    def score_position(self, board, **_options) -> PositionScore:
         self.searched.append(board.fen())
         if len(self.searched) == 2:  # the second position lasts until it is cancelled
             self._cancelled.wait(5)
-        return 0, ""
+        return PositionScore(0)
 
     def cancel_search(self) -> None:
         self._cancelled.set()
@@ -79,7 +80,7 @@ def test_cancelling_a_scoring_run_drops_the_rest_of_the_game() -> None:
     manager = SlowManager()
     service = EngineService(manager)
     found: list[int] = []
-    service.position_scored.connect(lambda index, _score, _best, _request_id: found.append(index))
+    service.position_scored.connect(lambda index, _found, _request_id: found.append(index))
     boards = [chess.Board(_fen_after(*ucis)) for ucis in ((), ("e2e4",), ("e2e4", "e7e5"))]
 
     service.request_scoring(boards, 1)

@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import io
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 import chess
 import chess.pgn
 
-from src.feature.analysis.accuracy import game_accuracy, lost_chance, move_label, move_points, win_chance
+from src.feature.analysis.accuracy import chance_for, game_accuracy, move_label, win_chance
+from src.feature.offline_play.ai.lines import PositionScore
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,8 @@ class ScoredPosition:
     text: str
     chance: Optional[float]  # White's winning chance, None until Stockfish has scored it
     label: str
+    lost: Optional[float]
+    best: str  # the move Stockfish would have played instead
     current: bool
 
 
@@ -46,10 +49,9 @@ class SideReport:
 
 class AnalysisGame:
     def __init__(self, fen: str) -> None:
-        # Centipawns seen from White, for every position Stockfish has scored so far.
-        self.scores: dict[chess.pgn.GameNode, int] = {}
-        self._best_moves: dict[chess.pgn.GameNode, str] = {}
+        self.scores: dict[chess.pgn.GameNode, PositionScore] = {}
         self._sans: dict[chess.pgn.GameNode, str] = {}
+        self._best_sans: dict[chess.pgn.GameNode, str] = {}
         self.reset(fen)
 
     def reset(self, fen: str) -> None:
@@ -75,8 +77,8 @@ class AnalysisGame:
 
     def _forget_scores(self) -> None:
         self.scores.clear()
-        self._best_moves.clear()
         self._sans.clear()
+        self._best_sans.clear()
 
     def main_line(self) -> list[chess.pgn.GameNode]:
         """Every position of the main line, from the start position to the last move."""
@@ -85,29 +87,53 @@ class AnalysisGame:
     def positions_to_score(self) -> list[chess.pgn.GameNode]:
         return [node for node in self.main_line() if node not in self.scores]
 
-    def set_score(self, node: chess.pgn.GameNode, score: int, best_move: str) -> None:
+    def set_score(self, node: chess.pgn.GameNode, found: PositionScore) -> None:
         """Stores what Stockfish thinks of a position. The position before it comes first.
 
         A move that Stockfish itself would play is never a mistake. A lower score after it
         only means that this short search saw less than the one before, so that one stays.
         """
-        before = node.parent
-        if before in self.scores and node.move.uci() == self._best_moves[before]:
-            better_for_mover = max if before.turn() == chess.WHITE else min
-            score = better_for_mover(score, self.scores[before])
-        self.scores[node] = score
-        self._best_moves[node] = best_move
+        before = self.scores.get(node.parent)
+        if before is not None and node.move.uci() == before.best_move:
+            better_for_mover = max if node.parent.turn() == chess.WHITE else min
+            found = replace(found, score=better_for_mover(found.score, before.score))
+        self.scores[node] = found
 
     def lost_by(self, node: chess.pgn.GameNode) -> Optional[float]:
-        """Winning chance given away by the move that led to this position."""
-        if node not in self.scores or node.parent not in self.scores:
+        """Winning chance given away by the move that led to this position. A gain counts as 0."""
+        before, after = self.scores.get(node.parent), self.scores.get(node)
+        if before is None or after is None:
             return None
         mover = not node.turn()
-        return lost_chance(self.scores[node.parent], self.scores[node], mover)
+        return max(0.0, chance_for(mover, before.score) - chance_for(mover, after.score))
 
     def label(self, node: chess.pgn.GameNode) -> str:
         lost = self.lost_by(node)
-        return "" if lost is None else move_label(lost)
+        if lost is None:
+            return ""
+        mover, before = not node.turn(), self.scores[node.parent]
+        return move_label(
+            lost,
+            is_best=node.move.uci() == before.best_move or self._san(node).endswith("#"),
+            second_loses=0 if self._takes_back(node) else self._second_loses(node.parent),
+            opponent_lost=self.lost_by(node.parent) or 0,
+            chance_after=chance_for(mover, self.scores[node].score),
+        )
+
+    def _second_loses(self, node: chess.pgn.GameNode) -> float:
+        """How much worse the second best move of a position is than the best one."""
+        found, mover = self.scores[node], node.turn()
+        if found.second_score is None:
+            return 0
+        return chance_for(mover, found.score) - chance_for(mover, found.second_score)
+
+    def _takes_back(self, node: chess.pgn.ChildNode) -> bool:
+        """Recapturing on the same square is too obvious to be a great move."""
+        previous = node.parent
+        if not isinstance(previous, chess.pgn.ChildNode):
+            return False
+        both_capture = "x" in self._san(node) and "x" in self._san(previous)
+        return both_capture and node.move.to_square == previous.move.to_square
 
     def scored_positions(self) -> list[ScoredPosition]:
         """The main line for the graph. The start position has no move, so no text."""
@@ -117,19 +143,25 @@ class AnalysisGame:
             if isinstance(node, chess.pgn.ChildNode):
                 dots = "..." if node.turn() == chess.WHITE else "."
                 text = f"{(node.ply() + 1) // 2}{dots} {self._san(node)}"
-            chance = win_chance(self.scores[node]) if node in self.scores else None
-            found.append(ScoredPosition(id(node), text, chance, self.label(node), node is self.node))
+            chance = win_chance(self.scores[node].score) if node in self.scores else None
+            found.append(
+                ScoredPosition(
+                    key=id(node),
+                    text=text,
+                    chance=chance,
+                    label=self.label(node),
+                    lost=self.lost_by(node),
+                    best=self._best_san(node),
+                    current=node is self.node,
+                )
+            )
         return found
 
     def report(self, color: chess.Color) -> SideReport:
-        """Accuracy of one side and the labels of its bad moves, over the moves scored so far."""
-        lost = [
-            self.lost_by(node)
-            for node in self.game.mainline()
-            if node.turn() != color and self.lost_by(node) is not None
-        ]
-        labels = tuple(move_label(points) for points in lost)
-        return SideReport(game_accuracy([move_points(points) for points in lost]), labels)
+        """Accuracy and labels of one side, over the moves scored so far."""
+        labels = [self.label(node) for node in self.game.mainline() if node.turn() != color]
+        scored = [label for label in labels if label]
+        return SideReport(game_accuracy(scored), tuple(scored))
 
     def root_fen(self) -> str:
         return self.game.board().fen()
@@ -331,6 +363,15 @@ class AnalysisGame:
         if node not in self._sans:
             self._sans[node] = node.san()
         return self._sans[node]
+
+    def _best_san(self, node: chess.pgn.GameNode) -> str:
+        """Stockfish's choice in the position before this move, written like a move."""
+        before = self.scores.get(node.parent)
+        if before is None or not before.best_move:
+            return ""
+        if node not in self._best_sans:
+            self._best_sans[node] = node.parent.board().san(chess.Move.from_uci(before.best_move))
+        return self._best_sans[node]
 
     def _cursor_inside(self, node: chess.pgn.GameNode) -> bool:
         current: chess.pgn.GameNode | None = self.node

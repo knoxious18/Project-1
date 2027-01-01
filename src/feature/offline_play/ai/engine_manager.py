@@ -14,7 +14,7 @@ from typing import Any, Callable, Optional, Protocol
 import chess
 import chess.engine
 
-from .lines import lines_from_infos
+from .lines import PositionScore, lines_from_infos
 from .difficulty import (
     DEFAULT_DIFFICULTY_LEVEL,
     DifficultyPreset,
@@ -292,26 +292,27 @@ class EngineManager:
 
     def score_position(
         self, board: chess.Board, time_ms: int = 300, threads: int = 0
-    ) -> Optional[tuple[int, str]]:
-        """Returns centipawns from White's side and the best move (None if stopped too early)."""
+    ) -> Optional[PositionScore]:
+        """Finds the two best moves and their scores (None if stopped too early)."""
         outcome = board.outcome()
         if outcome is not None:  # a finished game needs no search
-            return {chess.WHITE: MATE_SCORE, chess.BLACK: -MATE_SCORE, None: 0}[outcome.winner], ""
+            return PositionScore({chess.WHITE: MATE_SCORE, chess.BLACK: -MATE_SCORE, None: 0}[outcome.winner])
         if self._engine is None:
             self.start()
         self._use_full_strength(threads)
-        analysis = self._engine.analysis(board, chess.engine.Limit(time=time_ms / 1000))
+        analysis = self._engine.analysis(board, chess.engine.Limit(time=time_ms / 1000), multipv=2)
         with self._lock:
             self._active_analysis = analysis
         try:
-            best = analysis.wait().move
+            analysis.wait()
         finally:
             with self._lock:
                 self._active_analysis = None
-        score = analysis.info.get("score")
-        if score is None or best is None:
+        lines = [info for info in analysis.multipv if info.get("pv") and "score" in info]
+        if not lines:
             return None
-        return score.white().score(mate_score=MATE_SCORE), best.uci()
+        scores = [info["score"].white().score(mate_score=MATE_SCORE) for info in lines]
+        return PositionScore(scores[0], lines[0]["pv"][0].uci(), scores[1] if len(scores) > 1 else None)
 
     def analyze_lines(
         self,

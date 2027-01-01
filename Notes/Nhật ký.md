@@ -36,7 +36,6 @@ Chỉ thêm mục mới ở cuối file. Cách viết nằm ở [[Cách ghi]]. T
 - Quyết định: [[mau-giao-dien]] — sáng tối cùng một bảng màu, nút xanh ngọc, vàng làm điểm nhấn, màu trạng thái trên bàn dùng chung
 
 ## 31/12/2026
-- Cài lại Python 3.12.10 sau khi reset máy. `.venv` cũ dùng lại được vì Python nằm đúng chỗ cũ
 - Tính năng / choi-ai: sửa đi lại, hết giờ, đồng hồ chạy ngầm và nạp thế tới lượt bot
 - Quyết định: [[dong-ho-va-di-lai]] — hết giờ là một cách kết thúc ván trong `BoardManager`; đi lại là quay về nước của người
 - Tính năng / phan-tich: nút "Phân tích ván này" đưa cả ván vừa đánh sang phân tích
@@ -55,3 +54,7 @@ Chỉ thêm mục mới ở cuối file. Cách viết nằm ở [[Cách ghi]]. T
 - Tính năng / phan-tich: chấm điểm cả ván, có đồ thị cơ hội thắng, accuracy hai bên và dấu lỗi trong bảng nước
 - Quyết định: [[cham-diem-van]] — công thức theo Lichess, accuracy là nửa trung bình cộng nửa trung bình điều hòa; sửa lỗi nước hay nhất ván bị gọi là lỗi nặng
 - Tính năng / phan-tich: bảng nước tự cuộn tới nước đang xem và không nhảy khi gợi ý thay đổi; ba ô tùy chọn gom vào một hàng
+- Tính năng / phan-tich: đủ tám loại nước, thêm Great, Best, Excellent, Good và Miss; có câu giải thích nước đang xem và bảng đếm hai bên
+- Quyết định: [[cham-diem-van]] — accuracy chấm quá gắt: cùng một ván chess.com cho 80,7 còn app cho 55. Một nước hỏng kéo cả ván xuống vì trung bình điều hòa. Đổi thành trung bình cộng điểm các nhãn, thử trên 40 ván chưa dùng tới thì lệch trung bình từ 9,4 xuống 5,0
+- Quyết định: [[cham-diem-van]] — sửa chỗ ghi sai "chess.com không công bố tiêu chí": họ có công bố mốc của từng nhãn, chỉ giữ kín công thức accuracy
+- Vấn đề gặp và đã sửa: ăn lại quân bị tính là Great; nước nào cũng có nhãn làm bảng nước khựng 60 ms mỗi lần chấm, còn 11 ms; ký hiệu in đậm bị nhòe. Bảng đầy đủ ở [[cham-diem-van]]

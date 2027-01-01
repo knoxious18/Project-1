@@ -5,28 +5,63 @@ from __future__ import annotations
 import chess
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
-from PySide6.QtWidgets import QGridLayout, QLabel, QPushButton, QToolTip, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QToolTip, QVBoxLayout, QWidget
 
 from src.chess.themes import BLACK_SIDE, LABEL_COLORS, WHITE_SIDE, palette
-from src.feature.analysis.accuracy import BLUNDER, INACCURACY, MISTAKE
+from src.feature.analysis.accuracy import (
+    BEST,
+    BLUNDER,
+    EXCELLENT,
+    GOOD,
+    GREAT,
+    INACCURACY,
+    MARKS,
+    MISS,
+    MISTAKE,
+)
 from src.feature.analysis.game import ScoredPosition, SideReport
 
+# The names chess players know, and what each one means here.
 LABEL_NAMES = {
-    INACCURACY: ("Lỗi nhẹ", "Inaccuracy: mất từ 5 điểm cơ hội thắng"),
-    MISTAKE: ("Lỗi vừa", "Mistake: mất từ 10 điểm cơ hội thắng"),
-    BLUNDER: ("Lỗi nặng", "Blunder: mất từ 15 điểm cơ hội thắng"),
+    GREAT: ("Great", "Nước tốt duy nhất: đi nước tốt thứ hai đã mất từ 10 điểm cơ hội thắng"),
+    BEST: ("Best", "Đúng nước máy chọn"),
+    EXCELLENT: ("Excellent", "Mất dưới 2 điểm cơ hội thắng"),
+    GOOD: ("Good", "Mất từ 2 đến dưới 5 điểm cơ hội thắng"),
+    INACCURACY: ("Inaccuracy", "Mất từ 5 đến dưới 10 điểm cơ hội thắng"),
+    MISTAKE: ("Mistake", "Mất từ 10 đến dưới 20 điểm cơ hội thắng"),
+    MISS: ("Miss", "Đối thủ vừa đi sai mà không tận dụng được, nhưng thế cờ vẫn chưa hỏng"),
+    BLUNDER: ("Blunder", "Mất từ 20 điểm cơ hội thắng trở lên"),
 }
+QUIET = (BEST, EXCELLENT, GOOD)  # too common to put a dot on the graph
 
 
 def label_badge(label: str) -> QLabel:
-    """The small colored mark behind a bad move. The symbol says the same as the color."""
+    """The small colored mark of a move. The symbol says the same as the color."""
     badge = QLabel(label)
     badge.setProperty("role", "badge")
     badge.setProperty("label", label)
-    badge.setFixedSize(26, 18)
+    badge.setProperty("symbol", label in (BEST, EXCELLENT, GOOD, MISS))  # bold type would blur these
+    badge.setFixedSize(28, 18)
     badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    badge.setToolTip(LABEL_NAMES[label][1])
+    badge.setToolTip(label_tip(label))
     return badge
+
+
+def label_tip(label: str) -> str:
+    name, meaning = LABEL_NAMES[label]
+    return f"{name}: {meaning}. Được {MARKS[label]} điểm."
+
+
+def explain(position: ScoredPosition) -> str:
+    """One sentence about a move: its name, what it cost and what Stockfish would play."""
+    if not position.label:
+        return position.text
+    text = f"{position.text}: {LABEL_NAMES[position.label][0]}"
+    if position.label == GREAT:
+        return f"{text}, nước tốt duy nhất."
+    if position.label == BEST:
+        return f"{text}, đúng nước máy chọn."
+    return f"{text}, mất {position.lost:.0f} điểm. Máy chọn {position.best}."
 
 
 class ChanceGraph(QWidget):
@@ -38,7 +73,7 @@ class ChanceGraph(QWidget):
         super().__init__()
         self._positions: list[ScoredPosition] = []
         self._colors = palette("light")
-        self.setFixedHeight(84)
+        self.setFixedHeight(64)
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -91,7 +126,7 @@ class ChanceGraph(QWidget):
                 painter.drawLine(QPointF(x, 0), QPointF(x, self.height()))
         painter.setPen(QPen(QColor(BLACK_SIDE), 1.5))
         for index, position in enumerate(self._positions):
-            if position.label:
+            if position.label and position.label not in QUIET:
                 painter.setBrush(QColor(LABEL_COLORS[position.label][0]))
                 painter.drawEllipse(self._point(index, position.chance), 4.5, 4.5)
 
@@ -110,9 +145,7 @@ class ChanceGraph(QWidget):
 
     @staticmethod
     def describe(position: ScoredPosition) -> str:
-        text = position.text or "Thế ban đầu"
-        if position.label:
-            text += f" {position.label} {LABEL_NAMES[position.label][0].lower()}"
+        text = explain(position) or "Thế ban đầu"
         if position.chance is not None:
             text += f"\nCơ hội thắng của Trắng: {position.chance:.0f}%"
         return text
@@ -137,6 +170,9 @@ class ReviewBox(QWidget):
         caption.setProperty("role", "section")
         details.addWidget(caption)
         details.addWidget(self.graph)
+        self.sentence = QLabel()
+        details.addWidget(self.sentence)
+        details.addLayout(self._build_accuracy())
         details.addLayout(self._build_table())
 
         layout = QVBoxLayout(self)
@@ -145,31 +181,45 @@ class ReviewBox(QWidget):
         layout.addWidget(self._details)
         layout.addWidget(self.button)
 
-    def _build_table(self) -> QGridLayout:
-        """One row for each side. The header explains the marks used in the graph and the moves."""
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(4)
-        grid.setVerticalSpacing(2)
+    def _build_accuracy(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setSpacing(8)
         heading = QLabel("Accuracy")
         heading.setProperty("role", "section")
-        grid.addWidget(heading, 0, 1, Qt.AlignmentFlag.AlignCenter)
-        for column, (label, (name, tip)) in enumerate(LABEL_NAMES.items()):
-            text = QLabel(name)
-            text.setProperty("role", "section")
-            text.setToolTip(tip)
-            grid.addWidget(label_badge(label), 0, 2 + column * 2, Qt.AlignmentFlag.AlignRight)
-            grid.addWidget(text, 0, 3 + column * 2)
-
+        row.addWidget(heading)
         self.accuracy: dict[chess.Color, QLabel] = {}
-        self.counts: dict[tuple[chess.Color, str], QLabel] = {}
-        for row, (color, name) in enumerate(((chess.WHITE, "Trắng"), (chess.BLACK, "Đen")), start=1):
-            grid.addWidget(QLabel(name), row, 0)
+        for color, name in ((chess.WHITE, "Trắng"), (chess.BLACK, "Đen")):
+            row.addStretch(1)
+            row.addWidget(QLabel(name))
             self.accuracy[color] = QLabel()
             self.accuracy[color].setProperty("role", "accuracy")
-            grid.addWidget(self.accuracy[color], row, 1, Qt.AlignmentFlag.AlignCenter)
-            for column, label in enumerate(LABEL_NAMES):
+            row.addWidget(self.accuracy[color])
+        row.addStretch(1)
+        return row
+
+    def _build_table(self) -> QGridLayout:
+        """Counts every kind of move: the four good kinds on the left, the four bad ones on the right."""
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(6)
+        grid.setVerticalSpacing(2)
+        self.counts: dict[tuple[chess.Color, str], QLabel] = {}
+        for index, (label, (name, _meaning)) in enumerate(LABEL_NAMES.items()):
+            row, left = 1 + index % 4, 5 * (index // 4)
+            title = QLabel(name)
+            title.setToolTip(label_tip(label))
+            grid.addWidget(label_badge(label), row, left)
+            grid.addWidget(title, row, left + 1)
+            for column, color in ((left + 2, chess.WHITE), (left + 3, chess.BLACK)):
                 self.counts[color, label] = QLabel()
-                grid.addWidget(self.counts[color, label], row, 2 + column * 2, 1, 2, Qt.AlignmentFlag.AlignCenter)
+                grid.addWidget(self.counts[color, label], row, column, Qt.AlignmentFlag.AlignCenter)
+        for left in (0, 5):
+            for column, name in ((left + 2, "Trắng"), (left + 3, "Đen")):
+                heading = QLabel(name)
+                heading.setProperty("role", "section")
+                grid.addWidget(heading, 0, column, Qt.AlignmentFlag.AlignCenter)
+        grid.setColumnMinimumWidth(4, 14)
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(6, 1)
         return grid
 
     def show_review(
@@ -190,6 +240,8 @@ class ReviewBox(QWidget):
         else:
             self.button.setText("Chấm điểm cả ván")
         self.graph.show_positions(positions)
+        current = [position for position in positions if position.current and position.label]
+        self.sentence.setText(explain(current[0]) if current else "Bấm vào đồ thị để xem từng nước.")
         for color, report in reports.items():
             self.accuracy[color].setText("–" if report.accuracy is None else f"{report.accuracy:.1f}")
             for label in LABEL_NAMES:

@@ -19,7 +19,8 @@ Ba thứ này không phải tự viết: luật cờ cơ bản, bộ não của 
 | Giao thức UCI | Bộ lệnh bằng chữ để app nói chuyện với Stockfish |
 | Centipawn | Đơn vị điểm của engine. 100 là hơn khoảng một tốt |
 | Cơ hội thắng | Điểm của engine đổi sang thang 0 đến 100. 50 là cân bằng |
-| Accuracy | Điểm chung của một bên cho cả ván, 0 đến 100 |
+| Nhãn | Tên loại của một nước đi: Great, Best, Excellent, Good, Inaccuracy, Mistake, Miss, Blunder |
+| Accuracy | Điểm chung của một bên cho cả ván, 0 đến 100. Là trung bình điểm của các nhãn |
 | MultiPV | Xin engine nhiều hướng đi cùng lúc, không chỉ hướng tốt nhất |
 | Luồng nền | Chỗ chạy việc lâu mà cửa sổ vẫn bấm được. Trong Qt là `QThread` |
 | Signal | Cách một phần của app báo tin cho phần khác, ví dụ "bàn cờ vừa đổi" |
@@ -65,7 +66,7 @@ Vì sao chia như vậy: [[kien-truc]].
 ### Chấm điểm cả ván
 
 1. `AnalysisSession.score_game` lấy mọi thế trên dòng chính chưa có điểm và gửi một lần sang luồng nền.
-2. `run_scoring` hỏi Stockfish từng thế, mỗi thế 0,3 giây. Xong thế nào báo về thế đó.
+2. `run_scoring` hỏi Stockfish hai nước tốt nhất của từng thế, mỗi thế 0,3 giây. Xong thế nào báo về thế đó.
 3. `AnalysisGame.set_score` giữ điểm. `accuracy.py` đổi điểm thành cơ hội thắng, nhãn và accuracy.
 4. `ReviewBox` vẽ lại đồ thị và bảng hai bên. Chấm hết thì quay về bước 3 của phần Phân tích.
 
@@ -88,7 +89,7 @@ Chạy `pytest` trước khi ghi một việc là xong.
 | `tests/test_look.py` | Đủ hình quân, chữ đọc được khi nền tối, phong cấp, xoay bàn |
 | `tests/test_engine_queue.py` | Bấm nhanh thì chỉ thế cuối được tính, hủy chấm thì bỏ phần còn lại |
 | `tests/test_analysis.py`, `tests/test_analysis_game.py` | Cách viết hướng đi, cây nước và nhánh |
-| `tests/test_accuracy.py` | Công thức chấm điểm, mốc nhãn, nước máy chọn không phải lỗi |
+| `tests/test_accuracy.py` | Mốc của tám nhãn, cách tính accuracy, nước máy chọn không phải lỗi |
 | `tests/test_scoring.py` | Chấm cả ván trong app: dừng, chấm nốt, lỗi engine, bấm vào đồ thị |
 | `tests/test_settings.py` | Lưu và đọc cài đặt, kể cả khi file hỏng |
 
@@ -106,7 +107,10 @@ Trả lời được bằng lời của mình, không nhìn ghi chú, thì mới
 - Đồng hồ 3 | 2 cộng giờ cho ai, vào lúc nào? → [[dong-ho-va-di-lai]]
 - Vì sao quân cờ được vẽ ra ảnh trước, không vẽ thẳng từ SVG? → [[quan-co-va-ban-co]]
 - Lùi lại rồi đi nước khác khi phân tích thì nước cũ đi đâu? → [[phan-tich-thao-tac]]
-- Accuracy tính thế nào? Vì sao không lấy trung bình cộng là đủ? → [[cham-diem-van]]
+- Accuracy tính thế nào? Thử tự tính lại từ bảng đếm trên màn hình → [[cham-diem-van]]
+- Accuracy của app có giống chess.com không? Đã kiểm tra bằng cách nào? → [[cham-diem-van]]
+- Vì sao phải giữ lại 40 ván không dùng tới khi chọn số điểm? → [[cham-diem-van]]
+- Great khác Best ở đâu, Miss khác Mistake ở đâu? → [[cham-diem-van]]
 - Mất hai tốt lúc nào là lỗi nặng, lúc nào không sao? → [[cham-diem-van]]
 - Chấm lại cùng một ván, vì sao số có thể hơi khác? → [[cham-diem-van]]
 - Vì sao xếp code theo tính năng, không theo tầng? → [[kien-truc]]

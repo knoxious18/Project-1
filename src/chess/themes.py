@@ -64,10 +64,15 @@ ARROW_PREVIEW_COLOR = _tint("#FFAA00", 120)
 # Who is better: the same two colors in the engine lines and in the graph of a game.
 WHITE_SIDE = "#FFFFFF"
 BLACK_SIDE = "#403D39"
-# Marks for bad moves: background and text.
+# Marks for every kind of move: background and text.
 LABEL_COLORS: dict[str, tuple[str, str]] = {
+    "!": ("#3E74A8", "#FFFFFF"),
+    "★": ("#7FB24A", "#1F1D1A"),
+    "✓✓": ("#9CC47A", "#1F1D1A"),
+    "✓": ("#BCD3A6", "#1F1D1A"),
     "?!": ("#FBB315", "#1F1D1A"),
     "?": ("#F18A59", "#1F1D1A"),
+    "✗": ("#E88F9B", "#1F1D1A"),
     "??": ("#DC3C3D", "#FFFFFF"),
 }
 
@@ -121,6 +126,7 @@ def app_stylesheet(mode: str) -> str:
     QLabel[role="clock"][active="true"] {{ background: {p['text']}; color: {p['bg']}; }}
     QLabel[role="captured"] {{ background: {p['tray']}; border-radius: 4px; padding: 1px 4px; }}
     QLabel[role="badge"] {{ font-size: 12px; font-weight: 800; border-radius: 4px; }}
+    QLabel[role="badge"][symbol="true"] {{ font-family: "Segoe UI Symbol"; font-size: 11px; font-weight: 400; }}
     QLabel[role="accuracy"] {{ font-size: 18px; font-weight: 700; }}
     QLabel[role="eval"] {{ font-weight: 700; padding: 2px; border-radius: 4px; }}
     QLabel[role="eval"][better="white"] {{
